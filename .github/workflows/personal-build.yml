@@ -31,6 +31,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $help = & "$env:RUNNER_TEMP/native/AtelierNative/AtelierNative.exe" help | Out-String
           if ($help -notmatch '--mods') { throw 'The model reader was built without installed mod support.' }
+      - name: Mount a real mod container with the compiled reader
+        shell: pwsh
+        run: |
+          git clone -q https://github.com/natimerry/retoc-rivals "$env:RUNNER_TEMP/retoc-src"
+          git clone -q --depth 1 https://github.com/trumank/retoc "$env:RUNNER_TEMP/retoc-tests"
+          python scripts/toolchain.py fetch --only retoc --dest "$env:RUNNER_TEMP/native"
+          python scripts/check_mod_mount.py "$env:RUNNER_TEMP/native" "$env:RUNNER_TEMP/retoc-src" "$env:RUNNER_TEMP/retoc-tests"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Prepare the pinned build environment
         shell: pwsh
         run: |

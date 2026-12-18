@@ -279,7 +279,15 @@ def staged(source):
 
 def containers():
     """Private copies of every mod being read, lowest priority first, for the native reader."""
-    return [staged(source) for source in _sources]
+    return [_ordinary(staged(source)) for source in _sources]
+
+
+def _ordinary(path):
+    """Without the verbatim prefix from _long. .NET handles long paths itself, and a verbatim path
+    stops working as soon as anything joins to it with a forward slash."""
+    if path.startswith('\\\\?\\UNC\\'):
+        return '\\\\' + path[8:]
+    return path[4:] if path.startswith('\\\\?\\') else path
 
 
 def files(source):

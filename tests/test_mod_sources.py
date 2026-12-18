@@ -109,7 +109,7 @@ class ModSourcesTests(unittest.TestCase):
         self.assertEqual(Path(stem).name, 'T_Test')
         self.assertFalse(os.path.exists(stem + '.ubulk'))   # an empty companion is not an asset
         self.assertEqual(len(calls), 1)
-        self.assertTrue(calls[0].startswith(cache))         # never the file in the mods folder
+        self.assertTrue(mod_sources._ordinary(calls[0]).startswith(cache))         # never the file in the mods folder
         self.assertEqual(mod_sources._stamp(container), original)
         self.assertEqual(len(list(self.mods.iterdir())), 2)
 
@@ -201,6 +201,8 @@ class ModSourcesTests(unittest.TestCase):
             flag, value = mod_sources.native_args()
             self.assertEqual(flag, '--mods')
             self.assertTrue(value.startswith(cache) and os.path.isfile(value))
+            self.assertEqual(mod_sources._ordinary('\\\\?\\C:\\a\\b.utoc'), 'C:\\a\\b.utoc')
+            self.assertEqual(mod_sources._ordinary('\\\\?\\UNC\\nas\\mods\\b.utoc'), '\\\\nas\\mods\\b.utoc')
         with patch.object(mod_sources, 'native_supported', return_value=False):
             with self.assertRaisesRegex(RuntimeError, 'AtelierNative'):
                 mod_sources.native_args()
