@@ -117,7 +117,9 @@ Library, see it in Model Studio and edit its assets like the game's:
 
 1. Open **Mods** and choose **Read in Atelier** beside each mod. It has to be switched on.
 2. Restart Atelier. The Mods panel shows which mods it is reading.
-3. Choose **Use game files** and restart to go back to the original game assets.
+3. In Library, open **Installed mods** and pick the mod to see its models, materials and
+   textures together. Click a model to open it in Model Studio.
+4. Choose **Use game files** and restart to go back to the original game assets.
 
 While a mod is being read, its version is the starting point for everything: previews,
 imports, new edits and **Original** comparisons. An export holds only the assets you

@@ -366,18 +366,66 @@ def _browse_nameplates():
                     "rel_path": rp})
     return out
 
+# The Library folder for installed mods. Not "Mods": a mod can ship content in a real folder of that name.
+MODS_ROOT = "Installed mods"
+_MOD_ASSET_ORDER = ("mesh", "material", "texture", "vfx", "curve", "widget")
+
+
+def _browse_mods(subpath, labels=None):
+    """The installed mods as folders, and the assets of each one Atelier is reading.
+
+    An asset keeps its game path, so opening it here is the same as opening it in its own folder. A
+    mod that is not being read is still listed and says what to do, for the reason a missing
+    nameplate path is."""
+    from atelier import config, mod_sandbox, mod_sources
+    active = {source.id.casefold(): source for source in mod_sources.active()}
+    if source := active.get(subpath.casefold()):
+        rows = []
+        for gr in mod_sources.assets(source):
+            folder, _, name = gr.rpartition("/")
+            ft = _indexed_file_type(name, folder, _asset_label(gr, labels))
+            if ft not in LISTED_FILE_TYPES:
+                continue
+            imported = _imported_exists(gr, ".blend" if ft == "mesh" else ".json" if ft in JSON_EDIT_TYPES else ".png")
+            # When two mods change one asset, this card opens the version that is read.
+            winner = mod_sources.source_for((index_lookup().get(gr.lower() + ".uasset") or (None, None))[1])
+            rows.append({"type": "asset", "file_type": ft, "name": name, "label": name, "rel_path": gr, "game_rel": gr,
+                         "imported": imported, "token": token(gr) if imported else None,
+                         **({"mod_note": "Read from " + winner.id} if winner and winner.id != source.id else {}),
+                         **({"swatches": _edited_swatches(gr)} if ft == "material" and imported else {})})
+        return sorted(rows, key=lambda r: (_MOD_ASSET_ORDER.index(r["file_type"]), r["game_rel"].casefold()))
+    folder = config.get_mods_folder()
+    chosen = {i.casefold() for i in mod_sources.saved_ids(config.get_read_mods(), folder)}
+    prefix = subpath.casefold() + "/" if subpath else ""
+    rows = []
+    for mod in mod_sandbox.scan_installed_mods(folder)["mods"]:
+        key = mod["id"].casefold()
+        if not key.startswith(prefix) or not (mod["enabled"] or key in active):
+            continue
+        note = "" if key in active else "Restart to read · " if key in chosen else "Not read · "
+        rows.append((key not in active, key, {"type": "folder", "name": mod["name"], "label": note + mod["name"],
+                                             "rel_path": MODS_ROOT + "/" + mod["id"]}))
+    return [row for *_order, row in sorted(rows, key=lambda r: r[:2])]
+
+
 def _browse_game_dispatch(path, labels=None):
     """Unified browse entry point. path is relative to Marvel/Content/Marvel/."""
     path = (path or "").strip("/")
     if not path:
         _listed, nameplates = _home_content(labels)
-        synthetic = {'nameplates'}
+        synthetic = {'nameplates', MODS_ROOT.casefold()}
         res = [item for item in _browse_pak_level('', labels) if item['type'] != 'folder'
                or item['name'].casefold() not in synthetic]
         if nameplates:
             res.insert(0, {"type": "folder", "name": "Nameplates",
                            "label": "Nameplates (all three paths)", "rel_path": "Nameplates"})
+        from atelier.config import get_mods_folder
+        if get_mods_folder():
+            res.insert(0, {"type": "folder", "name": MODS_ROOT, "label": MODS_ROOT, "rel_path": MODS_ROOT})
         return res
+    root, _, rest = path.partition("/")
+    if root.casefold() == MODS_ROOT.casefold():
+        return _browse_mods(rest, labels)
     if path.lower() == "nameplates":
         return _browse_nameplates()
     for hp in HERO_PATHS:
@@ -406,6 +454,8 @@ def browse_dispatch(path):
     from atelier.handlers.hdr_texture import project_info as hdr_project_info
     result = [catalogue.decorate(item, asset_label=_asset_label(item.get('game_rel'), labels)) for item in items]
     for item in result:
+        if note := item.pop('mod_note', None):
+            item['context_label'] = ' · '.join(filter(None, (note, item.get('context_label'))))
         game_rel = item.get('game_rel')
         if game_rel and 'asset_path' not in item:
             filename = game_rel + '.uasset'

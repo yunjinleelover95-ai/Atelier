@@ -44,6 +44,7 @@ _sources = ()                   # lowest priority first
 _selected = ()                  # the ids that were chosen when Atelier started
 _problems = {}                  # id -> why it is not being read
 _overlaps = []                  # [(virtual path, losing id, winning id)] from the last index build
+_assets = {}                    # id -> the virtual paths (no extension) of that mod's assets
 _files = {}                     # Source.key -> {virtual path, lower case, no extension: {ext: path}}
 _lock = threading.Lock()
 
@@ -113,6 +114,7 @@ def start(saved, folder, cache_root):
     found.sort(key=lambda s: (priority(os.path.basename(s.id)), s.id.casefold(), s.id))
     _sources, _problems, _overlaps = tuple(found), problems, []
     _files.clear()
+    _assets.clear()
     if not found:
         return cache_root
     digest = hashlib.sha256('\n'.join(s.key for s in found).encode('utf-8')).hexdigest()[:10]
@@ -163,6 +165,17 @@ def problem(source, message):
 def problems():
     with _lock:
         return dict(_problems)
+
+
+def set_assets(source, paths):
+    _assets[source.id] = tuple(paths)
+
+
+def assets(source):
+    """The virtual paths of the mod's assets, spelled as the index spells them."""
+    from atelier.index import ensure_index
+    ensure_index()
+    return _assets.get(source.id, ())
 
 
 def set_overlaps(rows):

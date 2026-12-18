@@ -241,6 +241,7 @@ def _overlay_mods(game, optional):
             if low in owners:
                 overlaps.append((vp[:-7], owners[low], source.id))
             owners[low] = source.id
+        mod_sources.set_assets(source, [seen[low][0][:-7] for low in packages])
         optional.update(mip for mip in mips if mip + ".uasset" in packages)
         print(f"  Reading {len(packages)} assets from installed mod {source.id}", file=sys.stderr)
     mod_sources.set_overlaps(overlaps)

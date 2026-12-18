@@ -771,12 +771,16 @@ function buildGrid(cards, retryThumbs = false, navigationFocus = null, savedPosi
   releaseGrid();
 
   if (!filtered.length) {
+    const [emptyTitle, emptyHint] = narrowed ? ['No matches in this folder', 'Clear filters to see all items.']
+      : /^installed mods$/i.test(nav.path) ? ['No mods are switched on', 'Switch one on in Mods, then come back.']
+        : /^installed mods\//i.test(nav.path) ? ['Nothing to show for this mod', 'To see its assets, open Mods, choose Read in Atelier and restart.']
+          : ['Empty folder', 'Choose another folder to continue exploring.'];
     area.innerHTML = `<div id="empty-state">
       <i data-lucide="${narrowed ? "search-x" : "folder-open"}" size="32" style="color:var(--muted)"></i>
-      <div style="margin-top:8px">${narrowed ? "No matches in this folder. Clear filters to see all items." : "Empty folder"}</div>
+      <div style="margin-top:8px">${narrowed ? "No matches in this folder. Clear filters to see all items." : emptyTitle}</div>
     </div>`;
     lucide.createIcons({ nodes: [area] });
-    window.AtelierPolish?.empty(area.firstElementChild, narrowed ? 'No matches in this folder' : 'Empty folder', narrowed ? 'Clear filters to see all items.' : 'Choose another folder to continue exploring.');
+    window.AtelierPolish?.empty(area.firstElementChild, emptyTitle, emptyHint);
     return;
   }
 
@@ -1333,7 +1337,7 @@ function handleAssetClick(item) {
   if (isColourId(item)) return window.AtelierAssetRefs.openColourId(item);
   if (item.file_type === 'widget') { _openWidgetBatch(item); return; }
   if ((item.file_type || "") === "mesh") {
-    if (window.AtelierViewport) window.AtelierViewport.openMesh(item.game_rel, item.name, skinIdFromPath(nav.path));
+    if (window.AtelierViewport) window.AtelierViewport.openMesh(item.game_rel, item.name, skinIdFromPath(nav.path) || skinIdFromPath(item.game_rel));
     else toast("3D viewport failed to load", "warning");
     return;
   }

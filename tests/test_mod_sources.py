@@ -19,7 +19,7 @@ VANILLA = 'Characters/T_Test'
 ADDED = 'Characters/T_Added'
 
 
-class ModSourcesTests(unittest.TestCase):
+class ModFixture:
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix='atelier-mod-sources-')))
         self.paks, self.mods, self.cache = self.root / 'Paks', self.root / 'Paks/~mods', self.root / '_cache'
@@ -54,6 +54,8 @@ class ModSourcesTests(unittest.TestCase):
         self.enterContext(patch.object(mod_open, '_unpack', side_effect=run))
         self.enterContext(patch.object(mod_open, '_manifest_package_count', return_value=None))
 
+
+class ModSourcesTests(ModFixture, unittest.TestCase):
     def test_no_selection_leaves_the_cache_and_index_exactly_as_before(self):
         self.container(self.mods / 'Skin_9999999_P', 'T_Test')
         self.assertEqual(self.start(), str(self.cache))
@@ -212,6 +214,40 @@ class ModSourcesTests(unittest.TestCase):
                     patch.object(config, 'get_aes_key', return_value='ab' * 32), \
                     self.assertRaisesRegex(import_server.ImportError, 'AtelierNative'):
                 import_server._source()
+
+
+class LibraryFolderTests(ModFixture, unittest.TestCase):
+    def browse(self, path=''):
+        from atelier.web import browse
+        with patch.object(config, 'get_mods_folder', return_value=str(self.mods)), \
+                patch.object(config, 'get_read_mods', return_value={'folder': str(self.mods), 'ids': ['Later_P']}):
+            return browse._browse_game_dispatch(path)
+
+    def test_folder_lists_mods_and_opens_their_assets_at_the_real_path(self):
+        (self.mods / 'Skins').mkdir()
+        self.container(self.mods / 'Skins/Skin_P', 'T_Test')
+        self.container(self.mods / 'Later_P', 'T_Test')
+        self.container(self.mods / 'Plain_P', 'T_Test')
+        (self.mods / 'Off_P.pak.disabled').write_bytes(b'')
+        self.start('Skins/Skin_P')
+        self.assertEqual(self.browse()[0]['rel_path'], 'Installed mods')
+        rows = self.browse('Installed mods')
+        self.assertEqual([r['rel_path'] for r in rows],
+                         ['Installed mods/Skins/Skin_P', 'Installed mods/Later_P', 'Installed mods/Plain_P'])
+        self.assertEqual(rows[0]['label'], 'Skin_P')
+        self.assertEqual(rows[1]['label'], 'Restart to read · Later_P')
+        self.assertEqual(rows[2]['label'], 'Not read · Plain_P')
+        self.assertEqual(self.browse('Installed mods/Skins'), rows[:1])
+        asset, = self.browse('Installed mods/Skins/Skin_P')
+        self.assertEqual((asset['file_type'], asset['game_rel']), ('texture', VANILLA))
+        self.assertEqual(self.browse('Installed mods/Plain_P'), [])
+
+    def test_an_asset_read_from_another_mod_says_so(self):
+        self.container(self.mods / 'A_P', 'T_Test')
+        self.container(self.mods / 'B_P', 'T_Test')
+        self.start('A_P', 'B_P')
+        self.assertEqual(self.browse('Installed mods/A_P')[0]['mod_note'], 'Read from B_P')
+        self.assertNotIn('mod_note', self.browse('Installed mods/B_P')[0])
 
 
 class ReadRouteTests(unittest.TestCase):
