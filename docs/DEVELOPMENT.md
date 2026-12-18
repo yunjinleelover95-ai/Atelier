@@ -84,6 +84,11 @@ An older AtelierNative binary can still load the existing labels. Build
 `atelier-native` with `scripts/toolchain.py build --only atelier-native` to
 enable cooked accessory labels in a source checkout.
 
+Reading installed mods (`atelier/mod_sources.py`) also needs a current AtelierNative. An
+older one can't mount mods, so Atelier refuses to open models with it while mods are being
+read. Each set of mods has its own cache under `_cache/mods`. Use `index.game_lookup()`
+for questions about the game itself; `index.index_lookup()` includes the mods being read.
+
 On first run, select your Marvel Rivals installation. The wizard fetches the
 current key and mapping when available. See [first-run setup](USER_GUIDE.md#first-run-setup)
 for manual setup and Blender paths.

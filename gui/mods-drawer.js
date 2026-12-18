@@ -53,6 +53,7 @@
       '<div class="md-maintenance" role="group" aria-label="Mod maintenance">' +
         '<div class="md-notice" id="md-notice" role="status" hidden></div>' +
         '<div class="md-notice" id="md-error" role="alert" hidden></div>' +
+        '<div class="md-sandbox" id="md-reading" role="status" hidden></div>' +
         '<div class="md-sandbox" id="md-sandbox" hidden></div>' +
         '<div class="md-repair" id="md-repair" hidden>' +
           '<div class="md-head-actions">' +
@@ -161,7 +162,7 @@
       if (list.contains(document.activeElement)) panel.focus({ preventScroll: true });
       state = null;
       panel.querySelector('#md-count').textContent = '';
-      for (const id of ['md-notice', 'md-sandbox', 'md-search-wrap', 'md-repair']) panel.querySelector(`#${id}`).hidden = true;
+      for (const id of ['md-notice', 'md-reading', 'md-sandbox', 'md-search-wrap', 'md-repair']) panel.querySelector(`#${id}`).hidden = true;
       list.replaceChildren();
       showError(err.message);
     }
@@ -356,6 +357,64 @@
       : 'Restored the previous mod setup.');
   }
 
+  const chosenToRead = () => state?.reading?.selected || [];
+
+  // Reading a mod changes what Atelier shows, not what the game loads, so it
+  // stays available while the game runs. A mod that is off can only be cleared.
+  function readButton(mod) {
+    const chosen = chosenToRead().includes(mod.id);
+    if (!state.reading || (!chosen && (!mod.enabled || mod.is_current))) return null;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn md-read';
+    button.textContent = chosen ? 'Reading' : 'Read in Atelier';
+    button.title = chosen ? 'Stop using this mod’s assets in Atelier' : 'Browse and edit this mod’s assets in Atelier';
+    button.setAttribute('aria-pressed', String(chosen));
+    button.setAttribute('aria-label', `Read in Atelier · ${mod.id}`);
+    button.disabled = repairBusy;
+    button.setAttribute('aria-disabled', String(busy || repairBusy));
+    button.addEventListener('click', () => updateMods('/api/mods/read',
+      { id: mod.id, read: !chosen, current_mod: currentModName() }, 'Could not change which mods Atelier reads.'));
+    return button;
+  }
+
+  function renderReading() {
+    const box = panel.querySelector('#md-reading');
+    const { selected = [], active = [], restart = false, issues = [] } = state.reading || {};
+    box.hidden = !selected.length && !active.length;
+    box.classList.toggle('is-active', restart || !!issues.length);
+    box.replaceChildren();
+    if (box.hidden) return;
+    const copy = document.createElement('div');
+    copy.className = 'md-sandbox-copy';
+    const title = document.createElement('strong');
+    title.textContent = restart ? 'Restart Atelier to apply'
+      : active.length ? `Atelier is reading ${active.length} mod${active.length === 1 ? '' : 's'}`
+        : 'Atelier is reading the game’s own files';
+    const sub = document.createElement('small');
+    sub.textContent = restart
+      ? (selected.length ? `After a restart, Atelier reads ${selected.length} mod${selected.length === 1 ? '' : 's'} on top of the game.`
+        : 'After a restart, Atelier reads only the game’s own files.')
+      : 'Assets from these mods replace the game’s in Library, Model Studio and new edits.';
+    copy.append(title, sub);
+    for (const issue of issues) {
+      const line = document.createElement('small');
+      line.textContent = issue;
+      copy.append(line);
+    }
+    box.append(copy);
+    if (!selected.length) return;
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'btn';
+    clear.textContent = 'Use game files';
+    clear.disabled = repairBusy;
+    clear.setAttribute('aria-disabled', String(busy || repairBusy));
+    clear.addEventListener('click', () => updateMods('/api/mods/read', { all: true, read: false },
+      'Could not change which mods Atelier reads.'));
+    box.append(clear);
+  }
+
   function render() {
     if (!panel || !state) return;
     const countEl = panel.querySelector('#md-count');
@@ -367,6 +426,7 @@
     const actionFocused = sandbox.contains(focused);
     const focusedRow = list.contains(focused) && focused.closest('.md-row');
     const modFocused = focusedRow && focusedRow.querySelector('input').dataset.modId;
+    const readFocused = focused?.classList.contains('md-read');
     const offset = list.dataset.filter === filterText ? list.scrollTop : 0;
     list.dataset.filter = filterText;
     let focusTarget = null;
@@ -382,6 +442,7 @@
     notice.hidden = !state.game_running;
     if (state.game_running) notice.textContent = 'Close Marvel Rivals, then refresh to switch installed mods.';
 
+    renderReading();
     if (!state.configured || !state.exists) {
       sandbox.hidden = true;
       panel.querySelector('#md-repair').hidden = true;
@@ -505,11 +566,13 @@
       if (modFocused === mod.id) {
         focusTarget = focused === focusedRow || input.disabled ? modAnchor(row, mod.id) : input;
       }
+      const read = readButton(mod);
+      if (read && readFocused && modFocused === mod.id) focusTarget = read;
       const track = document.createElement('span');
       track.className = 'switch-track';
       sw.append(input, track);
 
-      row.append(meta, sw);
+      row.append(meta, ...(read ? [read] : []), sw);
       list.append(row);
     }
     restoreFocus();

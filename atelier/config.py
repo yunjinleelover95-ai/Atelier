@@ -2,6 +2,7 @@ import os, sys, glob, re, json, fnmatch, threading
 from contextlib import contextmanager
 from contextvars import ContextVar
 from atelier import hostos as _hostos
+from atelier import mod_sources as _mod_sources
 
 ROOT        = (os.path.dirname(sys.executable) if getattr(sys, "frozen", False)
                else os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -389,7 +390,9 @@ ASSETS           = os.path.join(DATA_ROOT, "assets")
 IMPORT_ROOT      = os.path.join(ASSETS, "imported")
 PROJECTS_ROOT    = os.path.join(ASSETS, "projects")
 ASSETS_MODS      = os.path.join(ASSETS, "exported")
-_CACHE           = os.path.join(DATA_ROOT, "_cache")
+_CACHE_ROOT      = os.path.join(DATA_ROOT, "_cache")
+# Reading installed mods replaces game assets, so each set of mods decodes into its own cache.
+_CACHE           = _mod_sources.start(_cfg.get("read_mods"), _cfg.get("mods_folder"), _CACHE_ROOT)
 WORK_IMPORT_ROOT = os.path.join(_CACHE, "import")
 
 
@@ -540,6 +543,13 @@ def get_mods_folder():
 def save_mods_folder(path):
     _save_config(mods_folder=path.replace("\\", "/") if path else None)
 
+def get_read_mods():
+    """The saved choice of installed mods to read. It takes effect at the next start."""
+    return _load_config().get("read_mods")
+
+def save_read_mods(folder, ids):
+    _save_config(read_mods={"folder": folder.replace("\\", "/"), "ids": list(ids)} if ids else None)
+
 def get_blender_path():
     """User-configured blender.exe path from Settings, empty string when unset (falls back to
     ATELIER_BLENDER / auto-detection — see atelier.handlers.meshedit.find_blender).
@@ -663,6 +673,7 @@ def get_prereq_status():
                            f"stale AES key."))
     except Exception:
         pass
+    issues.extend(("warning", message) for message in _mod_sources.issues())
     return {
         "ok":     not any(level == "error" for level, _ in issues),
         "issues": [{"level": level, "message": msg} for level, msg in issues],

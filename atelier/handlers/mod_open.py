@@ -433,8 +433,8 @@ def _read_into(source, key, work, package, containers):
         else:
             loose.append((raw, path))
 
-    from atelier.index import index_lookup
-    lookup = index_lookup()
+    from atelier.index import game_lookup
+    lookup = game_lookup()   # an installed mod being read must not make its own assets look like the game's
     mod_paths = {package_path(parts['.uasset'][0]).lower() for parts in packages.values() if '.uasset' in parts}
     assets, decode = [], []
     for stem in sorted(packages, key=lambda s: s.rsplit('/', 1)[-1]):

@@ -293,6 +293,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.md-read {
+  flex-shrink: 0;
+  margin-left: auto;
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: var(--studio-text-micro);
+}
+.md-read[aria-pressed="true"] {
+  border-color: var(--acc);
+}
+
 .md-empty {
   padding: 20px 12px;
   text-align: center;

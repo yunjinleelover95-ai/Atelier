@@ -1304,7 +1304,9 @@ def _migrate_legacy_imports():
     print(f"[migrate] moved {len(files)} files from imported/ to projects/Default/", flush=True)
 
 _migrate_legacy_imports()
-retired_cache.start(_CACHE)
+retired_cache.start(_c._CACHE_ROOT)
+from atelier import mod_sources as _mod_sources
+_mod_sources.start_prune(_c._CACHE_ROOT, _CACHE)
 os.makedirs(PROJECTS_ROOT, exist_ok=True)
 _observer = Observer()
 _observer.schedule(_png_handler, PROJECTS_ROOT, recursive=True)
@@ -1736,6 +1738,7 @@ def api_reset_data():
     paths_to_remove = [
         _c.ASSETS,
         _c._CACHE,
+        _c._CACHE_ROOT,
         os.path.join(_c.DATA_ROOT, "_logs"),
         os.path.join(_c.TOOLS, "Mappings"),
         _c.AES_KEY_FILE,
@@ -2412,6 +2415,11 @@ def _repatch_payload(body):
 
 
 def _run_repatch(body):
+    from atelier import mod_sources
+    try:
+        mod_sources.require_game_only("Repatch")
+    except ValueError as error:
+        return {"ok": False, "error": str(error)}
     src  = (body.get("path") or "").strip()
     folder = body.get("folder_repair") is True
     configured_folder = folder and not src

@@ -3,7 +3,7 @@ import json
 import os
 from bottle import request, response
 
-from atelier import mod_sandbox
+from atelier import config, mod_sandbox, mod_sources
 
 
 def register(app, get_mods_folder, *, game_running_fn=None, state_path=None, open_folder_fn=None, push_sse=None):
@@ -23,7 +23,35 @@ def register(app, get_mods_folder, *, game_running_fn=None, state_path=None, ope
         data = mod_sandbox.scan_installed_mods(mods_dir, current_mod_name=current_mod, state_path=state_path)
         data['game_running'] = _is_game_running()
         data['configured'] = bool(mods_dir)
+        data['reading'] = mod_sources.describe(config.get_read_mods(), mods_dir)
         return json.dumps(data)
+
+    @app.post('/api/mods/read', skip=['project_scope'])
+    def api_mods_read():
+        """Choose whether Atelier reads an installed mod's assets. Applies at the next start."""
+        response.content_type = 'application/json'
+        body = request.json or {}
+        mods_dir, mod_id = get_mods_folder() or '', body.get('id')
+        try:
+            clear = body.get('all') is True and body.get('read') is False
+            if not clear and (type(body.get('read')) is not bool or not isinstance(mod_id, str) or not mod_id):
+                raise ValueError('Choose an installed mod from the list.')
+            ids = [i for i in mod_sources.saved_ids(config.get_read_mods(), mods_dir)
+                   if not clear and i != mod_id]
+            if body['read']:
+                if not mods_dir or not os.path.isdir(mods_dir):
+                    raise ValueError('No mods folder is configured in Settings.')
+                current = mod_sandbox.scan_installed_mods(
+                    mods_dir, current_mod_name=str(body.get('current_mod') or ''), state_path=state_path)['mods']
+                if any(mod['id'] == mod_id and mod['is_current'] for mod in current):
+                    raise ValueError("This is the open project's own mod. Reading it would apply your saved edits twice.")
+                mod_sources.check(mod_sources.locate(mods_dir, mod_id))
+                ids.append(mod_id)
+            config.save_read_mods(mods_dir, ids)
+            return json.dumps({'ok': True, **mod_sources.describe(config.get_read_mods(), mods_dir)})
+        except (ValueError, RuntimeError, OSError) as exc:
+            response.status = 400
+            return json.dumps({'ok': False, 'error': str(exc)})
 
     @app.post('/api/mods/toggle', skip=['project_scope'])
     def api_mods_toggle():
@@ -81,6 +109,7 @@ def register(app, get_mods_folder, *, game_running_fn=None, state_path=None, ope
 
     return {
         'api_mods_installed': api_mods_installed,
+        'api_mods_read': api_mods_read,
         'api_mods_toggle': api_mods_toggle,
         'api_mods_clean_test': api_mods_clean_test,
         'api_mods_open_folder': api_mods_open_folder,

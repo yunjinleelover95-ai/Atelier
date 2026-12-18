@@ -92,6 +92,9 @@ def _path():
 
 
 def observe(asset, data):
+    from atelier import mod_sources
+    if mod_sources.active():
+        return  # This records the game's own bindings, and a mod may have changed these.
     if not asset.startswith(MOUNT + "Characters/") or not asset.rsplit("/", 1)[-1].startswith("MI_"):
         return
     classes = data.get("texture_classes") or {}

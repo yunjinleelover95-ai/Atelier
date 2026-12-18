@@ -67,7 +67,7 @@ class Presentation(unittest.TestCase):
             observed.append(I.index_progress())
             return object()
         with tempfile.TemporaryDirectory() as root, patch.object(I,'_INDEX',None), patch.object(I,'_utoc_key',return_value='fixture'), \
-             patch.object(I,'_CACHE_FILE',str(Path(root,'cache.json'))), patch.object(I,'_CACHE',root), \
+             patch.object(I,'_CACHE_FILE',str(Path(root,'cache.json'))), \
              patch.object(I,'_index_utocs',return_value=['one.utoc','two.utoc']), \
              patch.object(I.io_lib,'parse_toc',side_effect=parse), patch.object(I.io_lib,'parse_dir_index',return_value=[]):
             I.ensure_index()

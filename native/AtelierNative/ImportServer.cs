@@ -75,11 +75,14 @@ sealed class ImportService : IDisposable
             cache = Path.GetFullPath(request.GetProperty("cache_root").GetString()!);
             Directory.CreateDirectory(cache);
             var paks = request.GetProperty("paks").GetString()!;
-            // Only the game's own containers: ~mods, loose files and the Galacta loader never shadow them.
+            // Only the game's own containers, plus any mods Atelier was asked to read. Everything else in
+            // ~mods, loose files and the Galacta loader never shadow them.
+            string[] mods = request.TryGetProperty("mods", out var list)
+                ? list.EnumerateArray().Select(item => item.GetString()!).ToArray() : [];
             var reader = GameProvider.Open(paks, request.GetProperty("aes").GetString()!,
-                request.GetProperty("usmap").GetString()!);
+                request.GetProperty("usmap").GetString()!, mods);
             provider = reader;
-            return new { protocol = 1, pid = Environment.ProcessId, initializations = 1, files = reader.Files.Count };
+            return new { protocol = 1, pid = Environment.ProcessId, initializations = 1, files = reader.Files.Count, mods = mods.Length };
         }
         if (provider == null) throw new InvalidOperationException("Initialize the import server first");
         requests++;

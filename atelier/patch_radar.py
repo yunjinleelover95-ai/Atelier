@@ -54,8 +54,8 @@ def _resolve_entry(game_rel: str, lookup: dict):
 def snapshot_targets(items: list[str], *, paks_dir: str | Path | None = None, lookup: dict | None = None) -> dict:
     """Capture lightweight vanilla container fingerprints for ``items``."""
     if lookup is None:
-        from atelier.index import index_lookup
-        lookup = index_lookup()
+        from atelier.index import game_lookup
+        lookup = game_lookup()
     if paks_dir is None:
         paks_dir = config.PAKS
 

@@ -281,13 +281,15 @@ def _decode_animation_file(mesh_rel, animation_rel, *, allowed_rels):
         if target.is_file():
             return json.loads(target.read_text(encoding='utf-8'))
         target.parent.mkdir(parents=True, exist_ok=True)
+        from atelier import mod_sources
         from atelier.tools import _aes_hex
+        mods = mod_sources.native_args()
         handle, temporary = tempfile.mkstemp(prefix='.anim-', suffix='.json', dir=target.parent)
         os.close(handle)
         try:
             result = hostos.run_exe([str(tool), 'animation', '--paks', os.path.abspath(config.PAKS),
                 '--aes', _aes_hex(), '--usmap', config.USMAP, '--mesh', pak_game_path(mesh_rel),
-                '--animation', pak_game_path(animation_rel), '--out', temporary],
+                '--animation', pak_game_path(animation_rel), '--out', temporary, *mods],
                 capture_output=True, text=True, cwd=str(tool.parent), timeout=240)
             if result.returncode:
                 raise RuntimeError((result.stderr or 'Animation decoding failed').strip()[-1200:])

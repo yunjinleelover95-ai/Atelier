@@ -19,7 +19,8 @@ static class MeshCommand
         try
         {
             var options = GameProvider.Options(args);
-            using var provider = GameProvider.Open(options["paks"], options["aes"], options.GetValueOrDefault("usmap"));
+            using var provider = GameProvider.Open(options["paks"], options["aes"], options.GetValueOrDefault("usmap"),
+                GameProvider.Mods(options));
             var saved = Export(provider, options["asset"], options["out"],
                 allLods: options.GetValueOrDefault("lods", "first") == "all",
                 morphs: options.GetValueOrDefault("morphs", "1") != "0");

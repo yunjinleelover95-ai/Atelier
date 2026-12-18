@@ -499,7 +499,59 @@ def _collect_extracted(game_rels, *, staging=None, search=False):
     return found
 
 
+def _extract_from_mods(game_rels):
+    """(found, rest): publish assets an installed mod supplies to the work cache.
+
+    rest is what the game's own containers hold. An asset the mod lists but could not be unpacked is
+    in neither, so it is reported as a failed extraction instead of quietly becoming the original."""
+    from atelier import mod_sources
+    if not mod_sources.active():
+        return {}, game_rels
+    from atelier.index import index_lookup
+    from atelier.jobs import checkpoint
+    lookup = index_lookup()
+    found, rest = {}, []
+    for gr in game_rels:
+        hit = lookup.get(gr.lower() + ".uasset")
+        source = mod_sources.source_for(hit[1]) if hit else None
+        if source is None:
+            rest.append(gr)
+            continue
+        checkpoint()
+        virtual, container, pfx = hit
+        try:
+            parts = mod_sources.package(source, virtual[:-7])
+        except (OSError, ValueError, RuntimeError) as error:
+            mod_sources.problem(source, str(error))
+            parts = {}
+        if not parts:
+            print(f"  [warn] {gr}: installed mod {source.id} lists it, but it could not be unpacked",
+                  file=sys.stderr, flush=True)
+            continue
+        stem = _uat_candidates(virtual[:-7], pfx, False, WORK_IMPORT_ROOT)[0]
+        name = os.path.basename(stem)
+        # Publishing keeps each file's own name, so give the copies the game's spelling first.
+        with _extraction_output(True) as staging:
+            copies = []
+            for ext, path in parts.items():
+                # Some packers leave an empty companion beside a package that needs none.
+                if ext == ".uasset" or os.path.getsize(path):
+                    copies.append(shutil.copyfile(path, os.path.join(staging, name + ext)))
+            publish_files(copies, os.path.dirname(stem),
+                          remove_names=[name + ext for ext in _WORK_EXTS if name + ext not in
+                                        {os.path.basename(p) for p in copies}])
+        found[gr] = (stem, container, pfx)
+    return found, rest
+
+
 def _extract_legacy(game_rels, *, serial=False, search=False, stage_output=False):
+    modded, game_rels = _extract_from_mods(game_rels)
+    if not game_rels:
+        return modded
+    return {**modded, **_extract_game_legacy(game_rels, serial=serial, search=search, stage_output=stage_output)}
+
+
+def _extract_game_legacy(game_rels, *, serial=False, search=False, stage_output=False):
     staged = stage_output or any(_is_mesh(gr) for gr in game_rels)
     with _extraction_output(staged) as output:
         arguments = ["extract_iostore_legacy", PAKS, output] + uat_filter(game_rels)
@@ -542,6 +594,9 @@ def extract_via_retoc(game_rels, *, stage_output=False):
     game_rels = [g for g in game_rels if g]
     if not game_rels:
         return {}
+    found, game_rels = _extract_from_mods(game_rels)
+    if not game_rels:
+        return found
     # Group by the container the index says holds each asset; anything unplaced gets the full sweep.
     by_cont = {}
     for gr in game_rels:
@@ -554,7 +609,6 @@ def extract_via_retoc(game_rels, *, stage_output=False):
         for utoc in utocs:
             by_cont.setdefault(utoc, []).extend(sweep)
 
-    found = {}
     for utoc, grs in by_cont.items():
         todo = [g for g in grs if g not in found]
         if not todo:
@@ -1442,6 +1496,7 @@ def cmd_import(arg):
     if "Extraction complete" not in (r.stdout or ""):
         print(f"  [warn] extract: {((r.stderr or '') + (r.stdout or '')).strip()[-300:]}", file=sys.stderr)
 
+    _extract_from_mods(game_rels)   # the sweep above reads only the game's containers
     cache_entries = []
     for gr in game_rels:
         cp, pak, pfx = extract_info(gr)

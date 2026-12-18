@@ -1,8 +1,9 @@
 import os, re, sys, json, hashlib, threading
-from atelier.config import PAKS, _CACHE, dir_glob  # sets MR_TOOLS env var before io_lib reads it
+from atelier.config import PAKS, _CACHE_ROOT, dir_glob  # sets MR_TOOLS env var before io_lib reads it
 import io_lib
 
 _INDEX      = None
+_GAME       = None  # the game's own entries while installed mods are overlaid, else None
 _INDEX_LOCK = threading.Lock()  # serialises ensure_index builds across request threads
 _PROGRESS = {"stage": "idle", "current": 0, "total": 0}
 _PROGRESS_LOCK = threading.Lock()
@@ -19,7 +20,7 @@ def _progress(stage, current=0, total=0):
 
 _FAILED     = []    # [{container, error}] from the most recent build — see index_warnings()
 _OPT_MIPS   = set() # virtual paths (lower, no ext) with a .uptnl available — see has_optional_mip
-_CACHE_FILE = os.path.join(_CACHE, "cli_index_cache.json")
+_CACHE_FILE = os.path.join(_CACHE_ROOT, "cli_index_cache.json")  # game only, shared by every mod selection
 _CACHE_VER  = "v14"  # bump to invalidate cached indexes (v14: optional top mips are recorded)
 
 # Content mount prefixes we care about.  All pak formats (base and patch) embed raw utoc paths
@@ -187,6 +188,65 @@ def index_lookup():
     return _LOOKUP
 
 
+_GAME_LOOKUP = None
+_GAME_LOOKUP_FOR = None
+
+
+def game_lookup():
+    """index_lookup() without installed mods, for questions about the game itself."""
+    global _GAME_LOOKUP, _GAME_LOOKUP_FOR
+    ensure_index()
+    game = _GAME
+    if game is None:
+        return index_lookup()
+    if _GAME_LOOKUP is None or _GAME_LOOKUP_FOR is not game:
+        _GAME_LOOKUP = {vp.lower(): (vp, cont, pfx) for vp, cont, pfx in game}
+        _GAME_LOOKUP_FOR = game
+    return _GAME_LOOKUP
+
+
+def _overlay_mods(game, optional):
+    """(entries, optional mips) with the installed mods being read laid over the game's.
+
+    A mod's container is recorded by its absolute path, so joining it to PAKS still finds it. An
+    asset the game also has keeps the game's spelling and mount: project files are named after it."""
+    from atelier import mod_sources
+    if not mod_sources.active():
+        return game, optional
+    seen = {entry[0].lower(): entry for entry in game}
+    optional, owners, overlaps = set(optional), {}, []
+    for source in mod_sources.active():
+        try:
+            paths = mod_sources.list_paths(source)
+        except Exception as error:
+            mod_sources.problem(source, str(error))
+            continue
+        packages, mips = {}, set()
+        for raw in paths:
+            stem, ext = os.path.splitext(raw)
+            if ext.lower() not in (".uasset", ".uptnl"):
+                continue
+            vp, pfx = _virtual_path(stem + ".uasset")
+            if vp is None:
+                continue
+            if ext.lower() == ".uptnl":
+                mips.add(vp[:-7].lower())
+            else:
+                packages[vp.lower()] = (vp, pfx)
+        for low, (vp, pfx) in packages.items():
+            known = seen.get(low)
+            seen[low] = (known[0], source.container, known[2]) if known else (vp, source.container, pfx)
+            # The game's separate top mip belongs to the texture this mod replaced.
+            optional.discard(low[:-7])
+            if low in owners:
+                overlaps.append((vp[:-7], owners[low], source.id))
+            owners[low] = source.id
+        optional.update(mip for mip in mips if mip + ".uasset" in packages)
+        print(f"  Reading {len(packages)} assets from installed mod {source.id}", file=sys.stderr)
+    mod_sources.set_overlaps(overlaps)
+    return list(seen.values()), optional
+
+
 _VIEW = None            # (sorted lower keys, sorted entries, basename map), per index
 _VIEW_FOR = None
 _VIEW_LOCK = threading.Lock()
@@ -301,7 +361,7 @@ def index_warnings():
 
 
 def ensure_index():
-    global _INDEX, _FAILED, _OPT_MIPS
+    global _INDEX, _GAME, _FAILED, _OPT_MIPS
     # Fast path without the lock: once built, _INDEX is only ever replaced wholesale.
     if _INDEX is not None: return _INDEX
     with _INDEX_LOCK:
@@ -316,8 +376,10 @@ def ensure_index():
                 c = json.load(cached)
             if c.get("key") == key:
                 _FAILED = [dict(f) for f in c.get("failed", [])]
-                _OPT_MIPS = set(c.get("optional_mips") or [])
-                _INDEX = [tuple(e) for e in c["entries"]]
+                game = [tuple(e) for e in c["entries"]]
+                merged, _OPT_MIPS = _overlay_mods(game, set(c.get("optional_mips") or []))
+                _GAME = game if merged is not game else None
+                _INDEX = merged
                 _progress('ready')
                 warm_views()
                 return _INDEX
@@ -373,8 +435,10 @@ def ensure_index():
             from atelier import texture_history
             texture_history.compare(seen)
         _FAILED   = failed
-        _OPT_MIPS = opt_mips
-        _INDEX    = list(seen.values())
+        game      = list(seen.values())
+        merged, _OPT_MIPS = _overlay_mods(game, opt_mips)
+        _GAME     = game if merged is not game else None
+        _INDEX    = merged
         # Only persist a CLEAN index. A build where containers failed is usually a wrong/stale AES key,
         # and the cache key (_utoc_key) covers only the .utoc files — so caching that result pins the
         # damage until the paks change or _cache is wiped, which is why "reinstall it" was the only
@@ -388,8 +452,8 @@ def ensure_index():
             except OSError: pass
         else:
             from atelier.storage import atomic_json
-            atomic_json(_CACHE_FILE, {"key": key, "entries": _INDEX, "failed": [],
-                                      "optional_mips": sorted(_OPT_MIPS)})
+            atomic_json(_CACHE_FILE, {"key": key, "entries": game, "failed": [],
+                                      "optional_mips": sorted(opt_mips)})
         warm_views()
         return _INDEX
 

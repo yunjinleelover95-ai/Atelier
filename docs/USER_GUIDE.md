@@ -110,6 +110,30 @@ your project. Choose a cooked mod to add editable assets instead.
 open the archive, extract it locally and choose the resulting folder. Extract archives that need an
 archive password before opening the mod in Atelier.
 
+## Read installed mods in Library and Model Studio
+
+**Open a mod** adds single textures and materials to a project. To browse a mod in
+Library, see it in Model Studio and edit its assets like the game's:
+
+1. Open **Mods** and choose **Read in Atelier** beside each mod. It has to be switched on.
+2. Restart Atelier. The Mods panel shows which mods it is reading.
+3. Choose **Use game files** and restart to go back to the original game assets.
+
+While a mod is being read, its version is the starting point for everything: previews,
+imports, new edits and **Original** comparisons. An export holds only the assets you
+edited, with the mod's changes included, so keep the mod installed for the rest. Both
+then change the same assets, and the export review lists the overlap.
+
+- If two mods change the same asset, Atelier reads one and the Mods panel names it.
+- Edits you saved earlier stay as they are. Use a separate project for work based on a mod.
+- The open project's own mod can't be read, because your edits would be applied twice.
+- **Repatch** and **Check texture paths** need the game's files, so they're off until you go back.
+- Audio and config mods have nothing to browse here, and a mod locked by its author still
+  needs its password. Use [Open a mod](#open-a-cooked-mod) for those.
+- If you update a mod, restart Atelier to read the new version.
+
+Get the author's permission before sharing an edit of someone else's mod.
+
 ## Find textures used by a costume
 
 If a texture disappears after a game update, open its original folder in

@@ -86,11 +86,13 @@ def atelier_mesh(asset, out_dir):
     """Decode an MR mesh (content-mount path, no ext) to glTF (.glb) under out_dir.
 
     The result carries `paks` (the folder the decoder read) and `mods_note` (always None now:
-    AtelierNative reads only the game's own containers, so installed mods cannot leak in)."""
-    print(f"[atelier_mesh] {asset}: paks={PAKS} (game files only)", file=sys.stderr, flush=True)
+    AtelierNative reads only the game's own containers and the mods chosen in the Mods drawer)."""
+    from atelier import mod_sources
+    mods = mod_sources.native_args()
+    print(f"[atelier_mesh] {asset}: paks={PAKS} ({'with installed mods' if mods else 'game files only'})", file=sys.stderr, flush=True)
     r = hostos.run_exe(
         [NATIVE, "mesh", "--paks", os.path.abspath(PAKS), "--aes", _aes_hex(),
-         "--usmap", USMAP, "--asset", asset, "--out", os.path.abspath(out_dir)],
+         "--usmap", USMAP, "--asset", asset, "--out", os.path.abspath(out_dir), *mods],
         capture_output=True, text=True, cwd=ROOT)
     try:
         r.paks, r.mods_note = PAKS, None

@@ -21,7 +21,7 @@ import threading
 import time
 import uuid
 
-from atelier import config, hostos, jobs, texture_history
+from atelier import config, hostos, jobs, mod_sources, texture_history
 from atelier.storage import atomic_json, _filesystem_path
 from atelier.inflight import key_lock
 
@@ -73,6 +73,16 @@ def _source():
         st = path.stat()
         return (str(path.resolve()), st.st_size, st.st_mtime_ns)
 
+    # Private copies, named by the content they were made from: their paths identify them.
+    mods = []
+    if mod_sources.active():
+        if not mod_sources.native_supported():
+            raise ImportError(mod_sources.NATIVE_TOO_OLD)
+        try:
+            mods = mod_sources.containers()
+        except (OSError, ValueError) as error:
+            raise ImportError(str(error)) from error
+
     tool_stamp = stamp(tool)
     usmap_stamp = stamp(usmap)
     containers = []
@@ -91,14 +101,16 @@ def _source():
             st = entry.stat()
             containers.append((os.path.join(paks_str, name), st.st_size, st.st_mtime_ns))
     containers.sort()
-    raw_sig = (VERSION, cache_str, tool_stamp, usmap_stamp, tuple(containers), key)
+    raw_sig = (VERSION, cache_str, tool_stamp, usmap_stamp, tuple(containers), key, tuple(mods))
     with _source_cache_lock:
         if _source_cache is not None and _source_cache[0] == raw_sig:
             return _source_cache[1]
     identity = hashlib.sha256(json.dumps([VERSION, list(tool_stamp), list(usmap_stamp),
-        [list(c) for c in containers], hashlib.sha256(key.encode()).hexdigest()]).encode()).hexdigest()
+        [list(c) for c in containers], hashlib.sha256(key.encode()).hexdigest(),
+        *([mods] if mods else [])]).encode()).hexdigest()
     root = Path(cache_str) / 'imports' / f'v{VERSION}' / identity
-    result = (identity, root, {'paks': paks_str, 'usmap': config.USMAP, 'aes': '0x'+key, 'cache_root': str(root)})
+    result = (identity, root, {'paks': paks_str, 'usmap': config.USMAP, 'aes': '0x'+key, 'cache_root': str(root),
+                               **({'mods': mods} if mods else {})})
     with _source_cache_lock:
         _source_cache = (raw_sig, result)
     return result
@@ -169,6 +181,8 @@ class _Worker:
             data = self.request('initialize', initialization)
             if data.get('protocol') != VERSION or data.get('initializations') != 1:
                 raise ImportError('The import server protocol does not match this app.')
+            if data.get('mods', 0) != len(initialization.get('mods', ())):
+                raise ImportError('The import server did not mount the installed mods.')
             self.pid = data['pid']
             print(f'[import] mounted game reader once (pid {data["pid"]}, {data["files"]} entries)', file=sys.stderr, flush=True)
         except BaseException:

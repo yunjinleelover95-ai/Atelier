@@ -5,7 +5,7 @@ import threading
 
 from bottle import request, response
 
-from atelier import config, hostos, jobs, operations, project_meta
+from atelier import config, hostos, jobs, mod_sources, operations, project_meta
 from atelier.handlers import file_repair
 
 
@@ -69,6 +69,7 @@ def register(app, submit_job):
         from atelier.handlers import installed_texture_repair
         body = request.json or {}
         replace = body.get("replace") is True
+        mod_sources.require_game_only("Checking installed texture paths")
         folder = config.get_mods_folder()
         return submit_job("installed-texture-repair",
                           "Fix installed texture paths" if replace else "Check installed texture paths",

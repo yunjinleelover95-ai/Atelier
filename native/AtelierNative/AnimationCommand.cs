@@ -22,7 +22,8 @@ static class AnimationCommand
         try
         {
             var options = GameProvider.Options(args);
-            using var provider = GameProvider.Open(options["paks"], options["aes"], options["usmap"]);
+            using var provider = GameProvider.Open(options["paks"], options["aes"], options["usmap"],
+                GameProvider.Mods(options));
             var mesh = provider.LoadPackageObject(options["mesh"]) as USkeletalMesh
                 ?? throw new InvalidOperationException("Idle playback requires a skeletal mesh");
             var animation = provider.LoadPackageObject(options["animation"]) as UAnimSequence

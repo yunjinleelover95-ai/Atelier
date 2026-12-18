@@ -7,8 +7,8 @@ if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
     Console.WriteLine("""
         AtelierNative <command> [options]
 
-          mesh         --paks D --aes HEX [--usmap F] --asset PATH --out DIR [--lods first|all] [--morphs 1|0]
-          animation    --paks D --aes HEX --usmap F --mesh PATH --animation PATH --out FILE
+          mesh         --paks D --aes HEX [--usmap F] --asset PATH --out DIR [--lods first|all] [--morphs 1|0] [--mods A|B]
+          animation    --paks D --aes HEX --usmap F --mesh PATH --animation PATH --out FILE [--mods A|B]
           serve        persistent import server (JSON lines on stdin/stdout)
           morph-check  <buffer.bin> <out.json>
           verify       --paks D --aes HEX --usmap F --mod DIR --assets a;b;c [--out report.json]
