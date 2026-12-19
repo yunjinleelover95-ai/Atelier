@@ -38,14 +38,17 @@
     const recommended = orderBy === 'recommended';
     const roles = window.AtelierFolderEmblems?.roles;
     const coloured = [], featured = [], rest = [];
+    // Opened mods lead the home page in every order.
+    const mods = home ? cards.filter(card => card.rel_path === '1MOD') : [];
     for (const card of cards) {
+      if (mods.includes(card)) continue;
       const isFolder = card.type === 'folder';
       const role = isFolder && roles?.[card.iconCls];
       if (role && role !== 'neutral') coloured.push(card);
       else if (recommended && home && isFolder && AtelierFolderIcons.isFeatured(card.name)) featured.push(card);
       else rest.push(card);
     }
-    if (recommended) return coloured.concat(featured, rest);
+    if (recommended) return mods.concat(coloured, featured, rest);
 
     const name = (a, b) => collator.compare(
       a.type === 'asset' ? a.displayName || a.label : a.label,
@@ -55,7 +58,7 @@
       (orderBy === 'type' ? collator.compare(a.file_type || '', b.file_type || '') :
         orderBy === 'edited' ? Number(!!b.imported) - Number(!!a.imported) : 0) ||
       (orderBy === 'name-desc' ? -name(a, b) : name(a, b));
-    return coloured.sort(compare).concat(rest.sort(compare));
+    return mods.concat(coloured.sort(compare), rest.sort(compare));
   }
   function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (_) {}

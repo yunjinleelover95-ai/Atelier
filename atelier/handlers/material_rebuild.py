@@ -56,7 +56,10 @@ def _parameter_key(kind, fields):
     association_field = _field(identity, "Association")
     association = "GlobalParameter"
     if association_field is not None:
+        # Game packages number this enum. Mods cooked with tagged properties name it instead.
         association = association_field.get("Value")
+        if association_field.get("ByteType") == "FName" and association is None:
+            association = association_field.get("EnumValue")
         if association is None and association_field.get("IsZero") is True:
             association = "LayerParameter"
         elif type(association) is int and 0 <= association < len(_ASSOCIATIONS):

@@ -55,7 +55,7 @@ static class GameProvider
                 var reader = byPath[mod].FirstOrDefault()
                     ?? throw new InvalidDataException("An installed mod could not be mounted: " + mod);
                 foreach (var (path, file) in reader.Files)
-                    files[path] = file;
+                    files[GamePath(path)] = file;
             }
             provider.Files.Clear();
             // A single index gives path and package-ID lookups the same winner.
@@ -77,6 +77,17 @@ static class GameProvider
     {
         try { return CUE4Parse.Utils.CUE4ParseNatives.IsFeatureAvailable("ACL"); }
         catch { return false; }
+    }
+
+    /// <summary>A mod cooked in its author's own project lists Their/Content/... for the game's
+    /// Marvel/Content/.... Both are /Game/ to the engine. Matches atelier/mod_sources.py.</summary>
+    static string GamePath(string path)
+    {
+        var slash = path.IndexOf('/');
+        if (slash <= 0 || !path.AsSpan(slash).StartsWith("/Content/", StringComparison.OrdinalIgnoreCase)) return path;
+        var project = path[..slash];
+        return project.Equals("Engine", StringComparison.OrdinalIgnoreCase)
+            || project.Equals("Marvel", StringComparison.OrdinalIgnoreCase) ? path : "Marvel" + path[slash..];
     }
 
     /// <summary>The containers in a --mods option, lowest priority first. Windows filenames cannot contain '|'.</summary>

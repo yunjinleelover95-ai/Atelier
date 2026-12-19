@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -146,7 +147,7 @@ class ModSourcesTests(ModFixture, unittest.TestCase):
         self.container(self.mods / 'Skin_9999999_P', 'T_Test')
         self.start('Skin_9999999_P')
         (self.mods / 'Skin_9999999_P.ucas').write_bytes(b'a newer version')
-        with self.assertRaisesRegex(mod_sources.Unreadable, 'Restart Atelier'):
+        with self.assertRaisesRegex(mod_sources.Unreadable, 'Open it again'):
             mod_sources.containers()
 
     def test_each_selection_has_its_own_cache_and_old_ones_are_pruned(self):
@@ -230,24 +231,105 @@ class LibraryFolderTests(ModFixture, unittest.TestCase):
         self.container(self.mods / 'Plain_P', 'T_Test')
         (self.mods / 'Off_P.pak.disabled').write_bytes(b'')
         self.start('Skins/Skin_P')
-        self.assertEqual(self.browse()[0]['rel_path'], 'Installed mods')
-        rows = self.browse('Installed mods')
+        self.assertEqual(self.browse()[0]['rel_path'], '1MOD')
+        rows = self.browse('1MOD')
         self.assertEqual([r['rel_path'] for r in rows],
-                         ['Installed mods/Skins/Skin_P', 'Installed mods/Later_P', 'Installed mods/Plain_P'])
-        self.assertEqual(rows[0]['label'], 'Skin_P')
-        self.assertEqual(rows[1]['label'], 'Restart to read · Later_P')
-        self.assertEqual(rows[2]['label'], 'Not read · Plain_P')
-        self.assertEqual(self.browse('Installed mods/Skins'), rows[:1])
-        asset, = self.browse('Installed mods/Skins/Skin_P')
+                         ['1MOD/Skins/Skin_P', '1MOD/Later_P', '1MOD/Plain_P'])
+        self.assertEqual([r.get('mod_id') for r in rows], [None, 'Later_P', 'Plain_P'])
+        self.assertEqual(self.browse('1MOD/Skins'), rows[:1])
+        asset, = self.browse('1MOD/Skins/Skin_P')
         self.assertEqual((asset['file_type'], asset['game_rel']), ('texture', VANILLA))
-        self.assertEqual(self.browse('Installed mods/Plain_P'), [])
+        self.assertEqual(self.browse('1MOD/Plain_P'), [])
 
     def test_an_asset_read_from_another_mod_says_so(self):
         self.container(self.mods / 'A_P', 'T_Test')
         self.container(self.mods / 'B_P', 'T_Test')
         self.start('A_P', 'B_P')
-        self.assertEqual(self.browse('Installed mods/A_P')[0]['mod_note'], 'Read from B_P')
-        self.assertNotIn('mod_note', self.browse('Installed mods/B_P')[0])
+        self.assertEqual(self.browse('1MOD/A_P')[0]['mod_note'], 'Read from B_P')
+        self.assertNotIn('mod_note', self.browse('1MOD/B_P')[0])
+
+
+class SwitchTests(ModFixture, unittest.TestCase):
+    """Opening a mod while Atelier runs."""
+    def setUp(self):
+        super().setUp()
+        from atelier import asset_cache
+        from atelier.handlers import dye  # noqa: F401  (modules that keep paths into the cache)
+        from atelier.web import routes  # noqa: F401
+        self.enterContext(patch.object(config, 'DATA_ROOT', str(self.root)))
+        self.enterContext(patch.object(mod_sources, '_kinds', None))
+        self.enterContext(patch.object(config, '_CACHE_ROOT', str(self.cache)))
+        self.enterContext(patch.object(import_server, 'reset'))
+        self.before = config._CACHE
+        for name, module in list(sys.modules.items()):
+            if name.startswith('atelier.') and module is not None:
+                for attribute in mod_sources.CACHE_NAMES:
+                    value = getattr(module, attribute, None)
+                    if isinstance(value, str) and value.startswith(self.before):
+                        self.enterContext(patch.object(module, attribute, str(self.cache) + value[len(self.before):]))
+        self.addCleanup(asset_cache.reload)
+        self.container(self.mods / 'Skin_P', 'T_Test')
+
+    def test_no_module_keeps_a_path_into_the_previous_cache(self):
+        index.ensure_index()
+        self.unpack([])
+        mod_sources.open_mods(str(self.mods), ['Skin_P'])
+        self.assertIn('Skin_P', index.index_lookup()['characters/t_test.uasset'][1])
+        inside = str(self.cache) + os.sep
+        allowed = {('atelier.config', '_CACHE_ROOT'), ('atelier.index', '_CACHE_ROOT'), ('atelier.index', '_CACHE_FILE')}
+        stale = [(name, attribute) for name, module in list(sys.modules.items())
+                 if name.startswith('atelier.') and module is not None
+                 for attribute, value in list(vars(module).items())
+                 if isinstance(value, (str, Path)) and (str(value) + os.sep).startswith(inside)
+                 and not str(value).startswith(config._CACHE) and (name, attribute) not in allowed]
+        self.assertEqual(stale, [])
+        mod_sources.open_mods(str(self.mods), [])
+        self.assertEqual(config._CACHE, str(self.cache))
+        self.assertEqual(index.index_lookup()['characters/t_test.uasset'][1], 'pakchunkTest-Windows.utoc')
+
+    def test_a_mod_that_cannot_be_unpacked_leaves_the_previous_one_open(self):
+        self.unpack([])
+        mod_sources.open_mods(str(self.mods), ['Skin_P'])
+        self.container(self.mods / 'Bad_P', 'T_Test')
+        with patch.object(mod_open, '_unpack', return_value=([], 'no')), self.assertRaises(ValueError):
+            mod_sources.open_mods(str(self.mods), ['Bad_P'])
+        self.assertEqual([s.id for s in mod_sources.active()], ['Skin_P'])
+
+    def test_a_repair_package_opens_with_its_mod(self):
+        for name in ('Bear_9999999_P', 'Bear!ModFixer_99999999_P', 'Bear_Cub_9999999_P'):
+            self.container(self.mods / name, 'T_Test')
+        (self.mods / 'Skin!ModFixer_99999999_P.utoc').write_bytes(b'')   # its .ucas is missing
+        installed = ['Bear!ModFixer_99999999_P', 'Bear_9999999_P', 'Bear_Cub_9999999_P', 'Skin!ModFixer_99999999_P']
+        self.assertEqual(mod_sources.companions(str(self.mods), 'Bear_9999999_P', installed),
+                         ['Bear_9999999_P', 'Bear!ModFixer_99999999_P'])
+        self.assertEqual(mod_sources.companions(str(self.mods), 'Skin_P', installed), ['Skin_P'])
+
+    def test_content_from_another_project_name_belongs_to_the_game(self):
+        path = mod_sources._game_path
+        self.assertEqual(path('../../../BeardedBeachCy/Content/Marvel/A'), 'Marvel/Content/Marvel/A')
+        for kept in ('../../../Marvel/Content/Marvel/A', '../../../Engine/Content/A', 'Marvel/Plugins/X/Content/A'):
+            self.assertEqual(path(kept), kept)
+
+    def test_assets_are_listed_by_class_when_the_name_says_nothing(self):
+        from atelier.web import browse
+        self.assertEqual(browse._indexed_file_type('0000076B9F', 'Characters/1031', None), None)
+        mod_sources._remember_kinds({'characters/1031/0000076b9f': 'texture', 'characters/1031/glasses': 'material'})
+        mod_sources._kinds = None                           # a later session reads it back
+        self.assertEqual(browse._indexed_file_type('0000076B9F', 'Characters/1031', None), 'texture')
+        self.assertEqual(browse.project_file_type('Characters/1031/Glasses'), 'material')
+
+
+class TaggedMaterialTests(unittest.TestCase):
+    def test_named_parameter_association_is_read_like_the_games_numbered_one(self):
+        from atelier.handlers.material_rebuild import _parameter_key
+
+        def fields(**association):
+            return [{'Name': 'ParameterInfo', 'Value': [
+                {'Name': 'Name', 'Value': 'Roughness'}, {'Name': 'Association', **association},
+                {'Name': 'Index', 'Value': -1}]}]
+        named = _parameter_key('scalar', fields(ByteType='FName', EnumValue='GlobalParameter'))
+        self.assertEqual(named, ('scalar', 'Roughness', 'GlobalParameter', -1))
+        self.assertEqual(named, _parameter_key('scalar', fields(ByteType='Byte', Value=2)))
 
 
 class ReadRouteTests(unittest.TestCase):
@@ -257,7 +339,8 @@ class ReadRouteTests(unittest.TestCase):
         self.enterContext(patch.object(config, 'get_read_mods', side_effect=lambda: self.saved))
         self.enterContext(patch.object(config, 'save_read_mods', side_effect=self.save))
         self.enterContext(patch.object(mod_sources, 'check'))
-        for name in ('Mine_9999999_P', 'Other_P'):
+        self.opened = self.enterContext(patch.object(mod_sources, 'open_mods'))
+        for name in ('One_P', 'Two_P'):
             for ext in ('.utoc', '.ucas'):
                 (self.root / (name + ext)).write_bytes(b'mod')
         self.app = Bottle()
@@ -274,17 +357,24 @@ class ReadRouteTests(unittest.TestCase):
                        lambda code, headers, exc=None: status.append(code))
         return int(status[0][:3]), json.loads(b''.join(out))
 
-    def test_choose_clear_and_refuse(self):
-        code, result = self.post(id='Other_P', read=True, current_mod='Mine_9999999')
-        self.assertEqual((code, result['selected'], result['restart'], result['active']), (200, ['Other_P'], True, []))
-        code, result = self.post(id='Mine_9999999_P', read=True, current_mod='Mine_9999999')
-        self.assertEqual(code, 400)
-        self.assertIn('twice', result['error'])
-        self.assertEqual(self.post(id='Gone_P', read=True)[0], 400)
-        self.assertEqual(self.post(id='Other_P')[0], 400)
-        self.assertEqual(self.saved['ids'], ['Other_P'])
-        self.assertEqual(self.post(all=True, read=False)[1]['selected'], [])
-        self.assertIsNone(self.saved)
+    def test_open_add_and_return_to_the_game(self):
+        self.assertEqual(self.post(id='One_P')[0], 200)
+        # Opening again changes nothing: a second click must never close the mod.
+        self.assertEqual(self.post(id='One_P')[1]['selected'], ['One_P'])
+        with patch.object(mod_sources, 'active', return_value=[SimpleNamespace(id='One_P')]):
+            self.assertEqual(self.post(id='Two_P', add=True)[1]['selected'], ['One_P', 'Two_P'])
+        self.assertEqual(self.post(id='Two_P')[1]['selected'], ['Two_P'])
+        self.assertEqual(self.post(id='Gone_P')[0], 400)
+        self.assertEqual(self.post()[0], 400)
+        self.assertEqual(self.saved['ids'], ['Two_P'])
+        self.assertEqual(self.post(none=True)[1]['selected'], [])
+        self.opened.assert_called_with(str(self.root), [])
+
+    def test_a_failed_open_does_not_change_the_saved_choice(self):
+        self.post(id='One_P')
+        self.opened.side_effect = ValueError('broken')
+        self.assertEqual(self.post(id='Two_P')[0], 400)
+        self.assertEqual(self.saved['ids'], ['One_P'])
 
 
 if __name__ == '__main__':

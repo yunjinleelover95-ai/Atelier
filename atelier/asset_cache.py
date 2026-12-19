@@ -21,6 +21,13 @@ def _load():
             _data = {}
     _rebuild()
 
+def reload():
+    """Read the record for the cache folder now in use (see mod_sources.switch)."""
+    global _data
+    with _lock:
+        _data = {}
+        _load()
+
 def _save():
     from atelier.storage import atomic_json
     atomic_json(_PATH, _data)

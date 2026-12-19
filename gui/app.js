@@ -472,6 +472,40 @@ window.addEventListener('atelier:identities-updated', () => {
   renderBreadcrumbs(); window.AtelierLibraryPins?.updateLabels(_pathLabels); renderHomePins();
   window.AtelierCatalogueArt?.tray(Object.values(sidebarData));
 });
+// Opening a mod puts its files in place of the game's everywhere, so the page reloads on the new
+// files. It returns to the mod's folder and, when asked, straight to its model.
+const _MOD_RETURN = 'atelier.mod-return';
+let _openingMod = false;
+async function openInstalledMod(request) {
+  if (_openingMod) return false;
+  _openingMod = true;
+  const name = request.id?.split('/').pop();
+  const wait = toastSpinner(request.none ? 'Going back to the game files…' : `Opening ${name}… large mods can take a minute.`);
+  try {
+    const result = await api('/api/mods/read', {method: 'POST', body: JSON.stringify(request)});
+    if (!result.ok) throw new Error(result.error || 'Could not open this mod.');
+    try {
+      sessionStorage.setItem(_MOD_RETURN, JSON.stringify(
+        request.none ? {path: ''} : {path: '1MOD/' + request.id, model: !request.add}));
+    } catch (_) { /* The reload still opens on the new files. */ }
+    window.location.reload();
+    return true;
+  } catch (error) {
+    wait.resolve(error.message, 'error');
+    _openingMod = false;
+    return false;
+  }
+}
+window.openInstalledMod = openInstalledMod;
+
+function _takeModReturn() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(_MOD_RETURN));
+    sessionStorage.removeItem(_MOD_RETURN);
+    return typeof saved?.path === 'string' ? saved : null;
+  } catch (_) { return null; }
+}
+
 function _makeCard(item) {
   const parts = (item.game_rel || item.rel_path || "").split("/");
   const searchText = [item.char_name, item.skin_name, item.skin_id, item.display_name, item.asset_kind_label,
@@ -490,7 +524,7 @@ function _makeCard(item) {
       thumbnail: item.thumbnail,
       fullskin: item.fullskin,
       heroFallback: item.hero_fallback,
-      onClick: () => pushNav({ path: item.rel_path }),
+      onClick: () => item.mod_id ? openInstalledMod({id: item.mod_id}) : pushNav({ path: item.rel_path }),
     };
   }
   const ft = item.file_type || "other";
@@ -772,8 +806,8 @@ function buildGrid(cards, retryThumbs = false, navigationFocus = null, savedPosi
 
   if (!filtered.length) {
     const [emptyTitle, emptyHint] = narrowed ? ['No matches in this folder', 'Clear filters to see all items.']
-      : /^installed mods$/i.test(nav.path) ? ['No mods are switched on', 'Switch one on in Mods, then come back.']
-        : /^installed mods\//i.test(nav.path) ? ['Nothing to show for this mod', 'To see its assets, open Mods, choose Read in Atelier and restart.']
+      : /^1mod$/i.test(nav.path) ? ['No mods are switched on', 'Switch one on in Mods, then come back.']
+        : /^1mod\//i.test(nav.path) ? ['Nothing to show for this mod', 'Go back to 1MOD and click the mod to open it.']
           : ['Empty folder', 'Choose another folder to continue exploring.'];
     area.innerHTML = `<div id="empty-state">
       <i data-lucide="${narrowed ? "search-x" : "folder-open"}" size="32" style="color:var(--muted)"></i>
@@ -5678,7 +5712,17 @@ async function init() {
   // Discovery can include a slow optional install scan. Its results never
   // gate browsing or access to existing projects.
   void checkPrereqs();
-  await renderGrid();
+  const opened = _takeModReturn();
+  if (opened?.path) {
+    await pushNav({path: opened.path});
+    const meshes = allItems.filter(item => item.file_type === 'mesh');
+    const model = meshes.find(item => /_lobby$/i.test(item.name)) || meshes[0];
+    if (opened.model && model) void (async () => {
+      // The viewer is a module and can still be loading when the Library is ready.
+      for (let i = 0; i < 100 && !window.AtelierViewport; i++) await new Promise(resolve => setTimeout(resolve, 100));
+      if (nav.path === opened.path && document.body.dataset.page === 'library') handleAssetClick(model);
+    })();
+  } else await renderGrid();
   await loadSidebar();
   checkUsmapUpdate();
   window.AtelierPatchRadar?.checkQuiet();

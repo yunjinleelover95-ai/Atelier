@@ -8,13 +8,13 @@
     [/^(ui|icons?)$/i, 'ui-folder-icon', 'swatch-book'],
     [/^textures?$/i, 'texture-folder-icon', 'image'],
     [/^materials?$/i, 'material-folder-icon', 'circle-star'],
-    [/^(mesh|meshes)$/i, 'mesh-folder-icon', 'scan-box'],
+    [/^(mesh|meshes|1mod)$/i, 'mesh-folder-icon', 'scan-box'],
     [/^(vfx|effects?)$/i, 'vfx-folder-icon', 'sparkles'],
     [/^weapons?$/i, 'weapon-folder-icon', 'swords'],
     [/^(abilities|ability|abilitysystem)$/i, 'ability-folder-icon', 'folder-ability'],
     [/^(environment|landscapes?|foliage)$/i, 'environment-folder-icon', 'folder-environment'],
     [/^blueprints?$/i, 'blueprint-folder-icon', 'folder-blueprint'],
-    [/^(plugins?|installed mods)$/i, 'plugin-folder-icon', 'puzzle'],
+    [/^plugins?$/i, 'plugin-folder-icon', 'puzzle'],
     [/^nameplates?$/i, 'nameplate-folder-icon', 'id-card'],
     [/^data$/i, 'data-folder-icon', 'folder-data'],
     [/^(text|stringtables?)$/i, 'text-folder-icon', 'type-outline'],
@@ -25,7 +25,7 @@
     ['folder-icon', 'folder'], ...rules.map(([, cls, symbol]) => [cls, symbol]),
   ]));
   // Keep the established home ordering independent of added artwork coverage.
-  const featured = /^(characters?|ui|textures?|materials?|vfx|effects?|meshes?|text|stringtables?|nameplates?|plugins|weapons?|installed mods)$/i;
+  const featured = /^(characters?|ui|textures?|materials?|vfx|effects?|meshes?|text|stringtables?|nameplates?|plugins|weapons?)$/i;
   window.AtelierFolderIcons = Object.freeze({
     symbols,
     classFor: name => rules.find(([pattern]) => pattern.test(String(name ?? '')))?.[1] || 'folder-icon',

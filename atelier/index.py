@@ -3,6 +3,7 @@ from atelier.config import PAKS, _CACHE_ROOT, dir_glob  # sets MR_TOOLS env var 
 import io_lib
 
 _INDEX      = None
+_GAME_MIPS  = None  # the game's own optional mips, kept like _GAME
 _GAME       = None  # the game's own entries while installed mods are overlaid, else None
 _INDEX_LOCK = threading.Lock()  # serialises ensure_index builds across request threads
 _PROGRESS = {"stage": "idle", "current": 0, "total": 0}
@@ -248,6 +249,19 @@ def _overlay_mods(game, optional):
     return list(seen.values()), optional
 
 
+def reload_mods():
+    """Lay the mods now being read over the game entries already in memory."""
+    global _INDEX, _GAME, _OPT_MIPS
+    with _INDEX_LOCK:
+        if _INDEX is None:
+            return                      # the next browse builds it with the new mods
+        game = _GAME if _GAME is not None else _INDEX
+        merged, _OPT_MIPS = _overlay_mods(game, _GAME_MIPS if _GAME_MIPS is not None else _OPT_MIPS)
+        _GAME = game if merged is not game else None
+        _INDEX = merged
+    warm_views()
+
+
 _VIEW = None            # (sorted lower keys, sorted entries, basename map), per index
 _VIEW_FOR = None
 _VIEW_LOCK = threading.Lock()
@@ -362,7 +376,7 @@ def index_warnings():
 
 
 def ensure_index():
-    global _INDEX, _GAME, _FAILED, _OPT_MIPS
+    global _INDEX, _GAME, _GAME_MIPS, _FAILED, _OPT_MIPS
     # Fast path without the lock: once built, _INDEX is only ever replaced wholesale.
     if _INDEX is not None: return _INDEX
     with _INDEX_LOCK:
@@ -378,7 +392,8 @@ def ensure_index():
             if c.get("key") == key:
                 _FAILED = [dict(f) for f in c.get("failed", [])]
                 game = [tuple(e) for e in c["entries"]]
-                merged, _OPT_MIPS = _overlay_mods(game, set(c.get("optional_mips") or []))
+                _GAME_MIPS = set(c.get("optional_mips") or [])
+                merged, _OPT_MIPS = _overlay_mods(game, _GAME_MIPS)
                 _GAME = game if merged is not game else None
                 _INDEX = merged
                 _progress('ready')
@@ -437,6 +452,7 @@ def ensure_index():
             texture_history.compare(seen)
         _FAILED   = failed
         game      = list(seen.values())
+        _GAME_MIPS = opt_mips
         merged, _OPT_MIPS = _overlay_mods(game, opt_mips)
         _GAME     = game if merged is not game else None
         _INDEX    = merged

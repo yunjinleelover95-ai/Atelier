@@ -161,6 +161,11 @@ LISTED_FILE_TYPES = ("material", "texture", "vfx", "curve", "mesh", "widget")
 # Editable non-texture assets persist as <basename>.json in the active project (textures use .png).
 JSON_EDIT_TYPES = ("material", "curve", "vfx", "widget")
 
+def _mod_kind(game_rel):
+    """What an asset from an opened mod really is, when its name does not say."""
+    from atelier import mod_sources
+    return mod_sources.kind(game_rel.removesuffix(".uasset"))
+
 def _classify_file(name, rel_path=""):
     nl = name.lower()
     if nl.endswith(".uasset"): nl = nl[:-7]
@@ -202,7 +207,7 @@ def _indexed_file_type(name, rel_path, label):
     """Keep editing routes for supported assets; reveal exact metadata-only package references."""
     if label and label['kind'] in ('emote', 'mvp'):
         return 'animation'
-    kind = _classify_file(name, rel_path)
+    kind = _mod_kind(f"{rel_path}/{name}" if rel_path else name) or _classify_file(name, rel_path)
     if kind in LISTED_FILE_TYPES:
         return kind
     return 'other' if label else None
@@ -216,7 +221,7 @@ def project_file_type(game_rel):
     if os.path.isfile(project_base(game_rel) + ".audio.json"):
         return "audio"
     normalized = game_rel.replace("\\", "/")
-    return _classify_file(os.path.basename(normalized), os.path.dirname(normalized))
+    return _mod_kind(normalized) or _classify_file(os.path.basename(normalized), os.path.dirname(normalized))
 
 def _label_folder(rel_path, folder_name):
     """Return display label for folder_name found at rel_path under Marvel/Content/Marvel/."""
@@ -366,17 +371,37 @@ def _browse_nameplates():
                     "rel_path": rp})
     return out
 
-# The Library folder for installed mods. Not "Mods": a mod can ship content in a real folder of that name.
-MODS_ROOT = "Installed mods"
+# The Library folder for installed mods.
+MODS_ROOT = "1MOD"
 _MOD_ASSET_ORDER = ("mesh", "material", "texture", "vfx", "curve", "widget")
+
+
+def _mod_preview_models(rows):
+    """The game's models for costumes a mod changes without bringing a mesh, so there is always one
+    to open. They are shown with the mod's materials and textures."""
+    lookup = index_lookup()
+    have = {row["game_rel"].casefold() for row in rows if row["file_type"] == "mesh"}
+    skins = {m[2]: m[1] for row in rows
+             if (m := re.match(r"Characters/(\d{4})/(\d{7})/", row["game_rel"], re.IGNORECASE))}
+    if any(f"/{skin}/" in path for path in have for skin in skins):
+        return []
+    out = []
+    for skin, hero in sorted(skins.items()):
+        for suffix in ("", "_Lobby"):
+            hit = lookup.get(f"characters/{hero}/{skin}/meshes/sk_{hero}_{skin}{suffix}.uasset".lower())
+            if hit:
+                gr, imported = hit[0][:-7], _imported_exists(hit[0][:-7], ".blend")
+                out.append({"type": "asset", "file_type": "mesh", "name": gr.rsplit("/", 1)[-1],
+                            "label": gr.rsplit("/", 1)[-1], "rel_path": gr, "game_rel": gr, "imported": imported,
+                            "token": token(gr) if imported else None, "mod_note": "Game model with this mod"})
+    return out
 
 
 def _browse_mods(subpath, labels=None):
     """The installed mods as folders, and the assets of each one Atelier is reading.
 
-    An asset keeps its game path, so opening it here is the same as opening it in its own folder. A
-    mod that is not being read is still listed and says what to do, for the reason a missing
-    nameplate path is."""
+    An asset keeps its game path, so opening it here is the same as opening it in its own folder.
+    The interface opens a mod that is not being read yet when its folder is clicked (mod_id)."""
     from atelier import config, mod_sandbox, mod_sources
     active = {source.id.casefold(): source for source in mod_sources.active()}
     if source := active.get(subpath.casefold()):
@@ -393,18 +418,18 @@ def _browse_mods(subpath, labels=None):
                          "imported": imported, "token": token(gr) if imported else None,
                          **({"mod_note": "Read from " + winner.id} if winner and winner.id != source.id else {}),
                          **({"swatches": _edited_swatches(gr)} if ft == "material" and imported else {})})
+        rows += _mod_preview_models(rows)
         return sorted(rows, key=lambda r: (_MOD_ASSET_ORDER.index(r["file_type"]), r["game_rel"].casefold()))
     folder = config.get_mods_folder()
-    chosen = {i.casefold() for i in mod_sources.saved_ids(config.get_read_mods(), folder)}
     prefix = subpath.casefold() + "/" if subpath else ""
     rows = []
     for mod in mod_sandbox.scan_installed_mods(folder)["mods"]:
         key = mod["id"].casefold()
         if not key.startswith(prefix) or not (mod["enabled"] or key in active):
             continue
-        note = "" if key in active else "Restart to read · " if key in chosen else "Not read · "
-        rows.append((key not in active, key, {"type": "folder", "name": mod["name"], "label": note + mod["name"],
-                                             "rel_path": MODS_ROOT + "/" + mod["id"]}))
+        rows.append((key not in active, key, {"type": "folder", "name": mod["name"], "label": mod["name"],
+                                             "rel_path": MODS_ROOT + "/" + mod["id"],
+                                             **({} if key in active else {"mod_id": mod["id"]})}))
     return [row for *_order, row in sorted(rows, key=lambda r: r[:2])]
 
 
@@ -529,10 +554,10 @@ def project_edits_in_folder(import_root, dirpath, files, game_rel=None):
             ft = "texture"
         elif ext == ".blend":
             ft = "mesh"                             # a Blender mesh edit awaiting build
-            if _classify_file(name) != "mesh":
+            if (_mod_kind(gr) or _classify_file(name)) != "mesh":
                 continue
         else:
-            ft = _classify_file(name)               # material | curve | vfx
+            ft = _mod_kind(gr) or _classify_file(name)  # material | curve | vfx
             if ft not in JSON_EDIT_TYPES:
                 continue
         yield gr, ft, fpath, ext

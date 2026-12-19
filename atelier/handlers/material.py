@@ -22,6 +22,9 @@ def is_material(path_or_name):
     name = os.path.basename(path_or_name)
     # The indexed game paths include .uasset. Added asset records use extensionless paths.
     kind = recorded_file_type(os.fspath(path_or_name)) if not name.lower().endswith('.uasset') else None
+    if not kind:
+        from atelier import mod_sources
+        kind = mod_sources.kind(os.fspath(path_or_name).removesuffix('.uasset'))
     return kind == 'material' if kind else name.upper().startswith("MI_")
 
 def _f(x):

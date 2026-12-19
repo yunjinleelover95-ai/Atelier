@@ -5,8 +5,8 @@ The app, installers and update checker identify each release by its full number,
 
 ## Unreleased
 
-- **Browse and edit the mods you have installed.** Open **Mods** and choose **Read in Atelier** beside the ones you want, then restart. Their textures, materials and models take the place of the game's in Library, Model Studio and new edits, and assets a mod adds show up in their own folders. Your mod files aren't changed. Choose **Use game files** to go back.
-- **Installed mods has its own folder in Library.** Open a mod there to see its models, materials and textures together.
+- **Open the mods you have installed.** Library has a new **1MOD** folder. Click a mod and its model opens in Model Studio with its own materials and textures, ready to edit. No restart needed. Your mod files aren't changed. Choose **Mods → Use game files** to go back.
+- Mod files with unusual names now show up as the texture, material or model they really are.
 
 ## 1.2.25 — 2026-12-17
 

@@ -1,11 +1,11 @@
 """Read chosen installed mods on top of the game, so their assets can be browsed and edited.
 
-Atelier normally reads only the game's own containers. Someone can instead pick mods from their
-mods folder under Mods, and after a restart the assets inside those mods take the place of the
-game's (or appear beside them, when a mod adds new ones) everywhere Atelier reads an asset.
+Atelier normally reads only the game's own containers. Opening a mod in the Library's 1MOD folder
+puts its assets in place of the game's (or beside them, when a mod adds new ones) everywhere
+Atelier reads an asset.
 
-The choice is fixed when Atelier starts, and config gives each distinct set of mods its own cache
-folder. Nothing decoded with a mod can therefore be served as a game original, or the reverse.
+Each distinct set of mods has its own cache folder, and switch() moves every module to it while
+nothing else is running. Nothing decoded with a mod can therefore be served as a game original, or the reverse.
 Every read uses a private copy of the container: the files in the mods folder are never written,
 and never held open, so they can still be switched off or replaced while Atelier runs.
 
@@ -19,6 +19,7 @@ import re
 import shutil
 import sys
 import threading
+import time
 
 CACHE_FOLDER = 'mods'           # short: game paths nest deeply below it, and Windows limits length
 _KEEP = 2                       # cache folders kept, including the current one
@@ -29,7 +30,7 @@ _COMPANIONS = ('.uasset', '.uexp', '.ubulk', '.uptnl')
 class Source:
     id: str                     # path in the mods folder without its extension, as the drawer lists it
     container: str              # absolute path of the .utoc, or of the .pak for a legacy mod
-    stamp: tuple                # every container file's name, size and time when Atelier started
+    stamp: tuple                # every container file's name, size and time when it was opened
 
     @property
     def key(self):
@@ -41,11 +42,12 @@ class Unreadable(ValueError):
 
 
 _sources = ()                   # lowest priority first
-_selected = ()                  # the ids that were chosen when Atelier started
+_selected = ()                  # the ids this session was asked to read
 _problems = {}                  # id -> why it is not being read
 _overlaps = []                  # [(virtual path, losing id, winning id)] from the last index build
 _assets = {}                    # id -> the virtual paths (no extension) of that mod's assets
 _files = {}                     # Source.key -> {virtual path, lower case, no extension: {ext: path}}
+_kinds = None                   # virtual path, lower case, no extension -> Library type; see kind()
 _lock = threading.Lock()
 
 
@@ -203,11 +205,106 @@ def describe(saved, folder):
             'restart': sorted(selected) != sorted(_selected), 'issues': issues()}
 
 
+# Every module-level name derived from config._CACHE. tests/test_mod_sources.py fails when one is missing.
+CACHE_NAMES = ('_CACHE', 'WORK_IMPORT_ROOT', 'CACHE_3DVIEW', 'THUMBS_DIR', '_CACHE_DYE', '_PATH')
+
+
+def switch(folder, ids):
+    """Read exactly these mods from now on. The caller holds operations.change_all()."""
+    from atelier import asset_cache, config, import_server, index
+    from atelier.handlers import mesh_toc
+    old = config._CACHE
+    new = start({'folder': folder, 'ids': list(ids)}, folder, config._CACHE_ROOT)
+    import_server.reset()
+    if new != old:
+        for name, module in list(sys.modules.items()):
+            if module is None or not name.startswith('atelier.'):
+                continue
+            for attribute in CACHE_NAMES:
+                value = getattr(module, attribute, None)
+                if isinstance(value, str) and (value == old or value.startswith(old + os.sep)):
+                    setattr(module, attribute, new + value[len(old):])
+        os.makedirs(new, exist_ok=True)
+        asset_cache.reload()
+    mesh_toc.clear_toc_cache()
+    index.reload_mods()
+
+
+def open_mods(folder, ids):
+    """switch(), then unpack every mod. Goes back to the previous mods when one cannot be read."""
+    from atelier import operations
+    previous = _selected
+    for attempt in range(60):       # thumbnails and previews that are already running finish first
+        try:
+            with operations.change_all():
+                switch(folder, ids)
+                try:
+                    if missing := problems():
+                        raise Unreadable(next(iter(missing.values())))
+                    for source in _sources:
+                        if not files(source):
+                            raise Unreadable(problems().get(source.id) or 'It has no game assets to read.')
+                except (OSError, ValueError, RuntimeError):
+                    switch(folder, previous)
+                    raise
+                return
+        except operations.BusyError:
+            if attempt == 59:
+                raise
+            time.sleep(0.25)
+
+
+def companions(folder, mod_id, installed):
+    """The mod with its own repair packages: Skin_9999999_P and Skin!ModFixer_99999999_P."""
+    def base(name):
+        return re.sub(r'(_\d+)?_P$', '', name, flags=re.I).casefold()
+    parent, _, name = mod_id.rpartition('/')
+    found = [mod_id]
+    for other in installed:
+        where, _, label = other.rpartition('/')
+        if where == parent and '!' in label[1:] and base(label.rsplit('!', 1)[0]) == base(name):
+            try:
+                check(locate(folder, other))
+            except (Unreadable, OSError):
+                continue            # an incomplete repair package must not stop the mod opening
+            found.append(other)
+    return found
+
+
+def _kinds_path():
+    from atelier import config
+    return os.path.join(config.DATA_ROOT, '_state', 'mod-asset-kinds.json')
+
+
+def kind(game_rel):
+    """The Library type of an asset seen in a mod, or None. Mods often ignore the game's naming.
+
+    Kept on disk: a project can hold an edit of such an asset after its mod is closed."""
+    global _kinds
+    if _kinds is None:
+        try:
+            with open(_kinds_path(), encoding='utf-8') as stream:
+                saved = json.load(stream)
+            _kinds = saved if isinstance(saved, dict) else {}
+        except (OSError, ValueError):
+            _kinds = {}
+    return _kinds.get(game_rel.replace('\\', '/').lower()) if _kinds else None
+
+
+def _remember_kinds(found):
+    from atelier.storage import atomic_json
+    global _kinds
+    kind('')
+    if any(_kinds.get(key) != value for key, value in found.items()):
+        _kinds = {**_kinds, **found}
+        atomic_json(_kinds_path(), _kinds)
+
+
 def require_game_only(action):
     """Repairs compare a mod with the game's own files, which an overlay would replace."""
     if _sources:
-        raise ValueError(f"{action} needs the game's own files. Open Mods, turn off Read in Atelier "
-                         "for every mod and restart Atelier first.")
+        raise ValueError(f"{action} needs the game's own files. Open Mods and choose "
+                         "Use game files first.")
 
 
 # ── reading ──────────────────────────────────────────────────────────────────────────────────────
@@ -226,12 +323,22 @@ def list_paths(source):
         if why:
             raise Unreadable(why)
         mount = legacy_pak.Pak(source.container).mount
-        return [_joined(mount, name) for name in names]
+        return [_game_path(_joined(mount, name)) for name in names]
     toc = io_lib.parse_toc(source.container)
     names = [name for name, _index in io_lib.parse_dir_index(toc)]
     if not names and toc.entry_count:
         raise Unreadable('Its file list is missing or protected, so Atelier cannot read it.')
-    return names
+    return [_game_path(name) for name in names]
+
+
+def _game_path(raw):
+    """A mod cooked in its author's own project lists Their/Content/... for what the game mounts as
+    Marvel/Content/... Both are /Game/ to the engine. Engine and plugin content is left alone."""
+    clean = re.sub(r'^(?:\.\./)+', '', raw.replace('\\', '/')).lstrip('/')
+    project, _, rest = clean.partition('/')
+    if rest.lower().startswith('content/') and project.lower() not in ('engine', 'marvel'):
+        return 'Marvel/' + rest
+    return raw
 
 
 def _joined(mount, name):
@@ -274,7 +381,7 @@ def staged(source):
         except OSError:
             unchanged = False
         if not unchanged:
-            raise Unreadable(f'The installed mod {source.id} changed after Atelier started. Restart Atelier to read it.')
+            raise Unreadable(f'The installed mod {source.id} changed since you opened it. Open it again.')
         package, = mod_inputs.catalog(source.container)
         partial = folder + '.partial'
         shutil.rmtree(partial, ignore_errors=True)
@@ -334,10 +441,13 @@ def files(source):
                 stem, ext = os.path.splitext(raw)
                 if ext.lower() not in _COMPANIONS:
                     continue
-                virtual, _mount = _virtual_path((_joined(mount, stem) if mount else stem) + '.uasset')
+                virtual, _mount = _virtual_path(_game_path(_joined(mount, stem) if mount else stem) + '.uasset')
                 if virtual:
                     saved['files'].setdefault(virtual[:-len('.uasset')].lower(), {})[ext.lower()] = (
                         os.path.relpath(path, work).replace('\\', '/'))
+            from atelier.package_class import KINDS, main_class
+            saved['kinds'] = {name: kind for name, parts in saved['files'].items() if '.uasset' in parts
+                              and (kind := KINDS.get(main_class(os.path.join(work, *parts['.uasset'].split('/')))))}
             # A failed read may be temporary (a missing tool), so the next start tries it again.
             if not why:
                 atomic_json(manifest, saved)
@@ -345,6 +455,7 @@ def files(source):
             problem(source, saved['problem'])
         result = {name: {ext: os.path.join(work, *rel.split('/')) for ext, rel in parts.items()}
                   for name, parts in saved['files'].items()}
+        _remember_kinds(saved.get('kinds') or {})
         _files[source.key] = result
         return result
 

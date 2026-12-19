@@ -110,29 +110,29 @@ your project. Choose a cooked mod to add editable assets instead.
 open the archive, extract it locally and choose the resulting folder. Extract archives that need an
 archive password before opening the mod in Atelier.
 
-## Read installed mods in Library and Model Studio
+## Open installed mods in Library and Model Studio
 
-**Open a mod** adds single textures and materials to a project. To browse a mod in
-Library, see it in Model Studio and edit its assets like the game's:
+**Open a mod** adds single textures and materials to a project. To see a mod on its model
+and edit its assets like the game's:
 
-1. Open **Mods** and choose **Read in Atelier** beside each mod. It has to be switched on.
-2. Restart Atelier. The Mods panel shows which mods it is reading.
-3. In Library, open **Installed mods** and pick the mod to see its models, materials and
-   textures together. Click a model to open it in Model Studio.
-4. Choose **Use game files** and restart to go back to the original game assets.
+1. In Library, open **1MOD** and click a mod. Only mods that are switched on are listed.
+2. Atelier opens the mod's model. Close it to see the mod's models, materials and textures.
+3. Choose **Mods → Use game files** to go back to the original game assets.
 
-While a mod is being read, its version is the starting point for everything: previews,
-imports, new edits and **Original** comparisons. An export holds only the assets you
-edited, with the mod's changes included, so keep the mod installed for the rest. Both
-then change the same assets, and the export review lists the overlap.
+A mod without a model of its own opens on the game's model for that costume. To see two
+mods together, such as a hairstyle and its recolour, open one and choose **Add** beside
+the other in **Mods**. A matching ModFixer package opens with its mod.
 
-- If two mods change the same asset, Atelier reads one and the Mods panel names it.
+While a mod is open, its version is the starting point for everything: previews, imports,
+new edits and **Original** comparisons. An export holds only the assets you edited, with
+the mod's changes included, so keep the mod installed for the rest. Both then change the
+same assets, and the export review lists the overlap.
+
+- If two open mods change the same asset, Atelier shows one and the Mods panel names it.
 - Edits you saved earlier stay as they are. Use a separate project for work based on a mod.
-- The open project's own mod can't be read, because your edits would be applied twice.
-- **Repatch** and **Check texture paths** need the game's files, so they're off until you go back.
-- Audio and config mods have nothing to browse here, and a mod locked by its author still
+- **Repatch** and **Check texture paths** need the game's files, so go back to them first.
+- Audio and config mods have nothing to show here, and a mod locked by its author still
   needs its password. Use [Open a mod](#open-a-cooked-mod) for those.
-- If you update a mod, restart Atelier to read the new version.
 
 Get the author's permission before sharing an edit of someone else's mod.
 

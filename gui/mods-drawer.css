@@ -300,10 +300,6 @@
   padding: 2px 8px;
   font-size: var(--studio-text-micro);
 }
-.md-read[aria-pressed="true"] {
-  border-color: var(--acc);
-}
-
 .md-empty {
   padding: 20px 12px;
   text-align: center;

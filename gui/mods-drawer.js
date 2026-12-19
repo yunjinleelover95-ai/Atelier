@@ -357,61 +357,62 @@
       : 'Restored the previous mod setup.');
   }
 
-  const chosenToRead = () => state?.reading?.selected || [];
-
-  // Reading a mod changes what Atelier shows, not what the game loads, so it
-  // stays available while the game runs. A mod that is off can only be cleared.
+  // Opening is one way on purpose. As a toggle, a second click undid the first unnoticed.
   function readButton(mod) {
-    const chosen = chosenToRead().includes(mod.id);
-    if (!state.reading || (!chosen && (!mod.enabled || mod.is_current))) return null;
+    const active = state.reading?.active || [];
+    const isOpen = active.includes(mod.id);
+    if (!state.reading || (!isOpen && !mod.enabled)) return null;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn md-read';
-    button.textContent = chosen ? 'Reading' : 'Read in Atelier';
-    button.title = chosen ? 'Stop using this mod’s assets in Atelier' : 'Browse and edit this mod’s assets in Atelier';
-    button.setAttribute('aria-pressed', String(chosen));
-    button.setAttribute('aria-label', `Read in Atelier · ${mod.id}`);
-    button.disabled = repairBusy;
-    button.setAttribute('aria-disabled', String(busy || repairBusy));
-    button.addEventListener('click', () => updateMods('/api/mods/read',
-      { id: mod.id, read: !chosen, current_mod: currentModName() }, 'Could not change which mods Atelier reads.'));
+    button.textContent = isOpen ? 'Open now' : active.length ? 'Add' : 'Open';
+    button.title = isOpen ? 'Atelier is showing this mod' : active.length
+      ? 'Show this mod together with the one that is open' : 'Open this mod in Library and Model Studio';
+    button.setAttribute('aria-label', `${button.textContent} · ${mod.id}`);
+    button.disabled = isOpen || repairBusy;
+    button.setAttribute('aria-disabled', String(busy || button.disabled));
+    button.addEventListener('click', () => openMod(active.length ? {id: mod.id, add: true} : {id: mod.id}));
     return button;
+  }
+
+  async function openMod(request) {
+    if (busy || repairBusy) return;
+    busy = true;
+    showError('');
+    render();
+    if (await window.openInstalledMod(request)) return;   // the page is reloading
+    busy = false;
+    await refresh();
   }
 
   function renderReading() {
     const box = panel.querySelector('#md-reading');
-    const { selected = [], active = [], restart = false, issues = [] } = state.reading || {};
-    box.hidden = !selected.length && !active.length;
-    box.classList.toggle('is-active', restart || !!issues.length);
+    const { active = [], issues = [] } = state.reading || {};
+    box.hidden = !active.length && !issues.length;
+    box.classList.toggle('is-active', !!issues.length);
     box.replaceChildren();
     if (box.hidden) return;
     const copy = document.createElement('div');
     copy.className = 'md-sandbox-copy';
     const title = document.createElement('strong');
-    title.textContent = restart ? 'Restart Atelier to apply'
-      : active.length ? `Atelier is reading ${active.length} mod${active.length === 1 ? '' : 's'}`
-        : 'Atelier is reading the game’s own files';
-    const sub = document.createElement('small');
-    sub.textContent = restart
-      ? (selected.length ? `After a restart, Atelier reads ${selected.length} mod${selected.length === 1 ? '' : 's'} on top of the game.`
-        : 'After a restart, Atelier reads only the game’s own files.')
-      : 'Assets from these mods replace the game’s in Library, Model Studio and new edits.';
-    copy.append(title, sub);
-    for (const issue of issues) {
+    title.textContent = active.length === 1 ? `Open · ${active[0].split('/').pop()}`
+      : active.length ? `${active.length} mods open` : 'Showing the game files';
+    copy.append(title);
+    for (const text of [active.length ? 'Library, Model Studio and new edits use these files.' : '', ...issues]) {
+      if (!text) continue;
       const line = document.createElement('small');
-      line.textContent = issue;
+      line.textContent = text;
       copy.append(line);
     }
     box.append(copy);
-    if (!selected.length) return;
+    if (!active.length) return;
     const clear = document.createElement('button');
     clear.type = 'button';
     clear.className = 'btn';
     clear.textContent = 'Use game files';
     clear.disabled = repairBusy;
     clear.setAttribute('aria-disabled', String(busy || repairBusy));
-    clear.addEventListener('click', () => updateMods('/api/mods/read', { all: true, read: false },
-      'Could not change which mods Atelier reads.'));
+    clear.addEventListener('click', () => openMod({none: true}));
     box.append(clear);
   }
 
