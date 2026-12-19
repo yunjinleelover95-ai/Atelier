@@ -1,66 +1,24 @@
-name: Personal Windows build
-# An unofficial installer for this fork's own use. It publishes nothing.
+name: Linux test tools
+# Temporary: builds the native tools for a Linux test workspace and leaves them on a throwaway branch.
 on:
   push:
-    branches: [read-installed-mods]
-  workflow_dispatch:
+    branches: [tmp-linux-tools]
 permissions:
-  contents: read
-env:
-  PYTHONUTF8: '1'
-  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  contents: write
 jobs:
-  windows:
-    runs-on: windows-2022
-    timeout-minutes: 90
+  tools:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.15'
+        with: {python-version: '3.15'}
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '10.0.402'
-      - name: Compile the model reader first
-        shell: pwsh
-        run: |
-          python scripts/toolchain.py build --only AtelierNative --dest "$env:RUNNER_TEMP/native"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $help = & "$env:RUNNER_TEMP/native/AtelierNative/AtelierNative.exe" help | Out-String
-          if ($help -notmatch '--mods') { throw 'The model reader was built without installed mod support.' }
-      - name: Mount a real mod container with the compiled reader
-        shell: pwsh
-        run: |
-          git clone -q https://github.com/natimerry/retoc-rivals "$env:RUNNER_TEMP/retoc-src"
-          git clone -q --depth 1 https://github.com/trumank/retoc "$env:RUNNER_TEMP/retoc-tests"
-          python scripts/toolchain.py fetch --only retoc --dest "$env:RUNNER_TEMP/native"
-          python scripts/check_mod_mount.py "$env:RUNNER_TEMP/native" "$env:RUNNER_TEMP/retoc-src" "$env:RUNNER_TEMP/retoc-tests"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Prepare the pinned build environment
-        shell: pwsh
-        run: |
-          ./scripts/bootstrap_windows.ps1 -Python (Get-Command python).Source -ToolchainDir "$env:RUNNER_TEMP/AtelierToolchain" -InstallWebView2
-          "ISCC=$env:ISCC" >> $env:GITHUB_ENV
-          "$PWD/.venv/Scripts" >> $env:GITHUB_PATH
-      - name: Test the areas this branch changes
-        run: python tests/run_checks.py --suite test_mod_sources.py --suite test_mod_open.py --suite test_mod_sandbox.py --suite test_import_server.py --suite test_presentation.py --suite test_phase1.py
-      - name: Leave the private Skin Swapper template out of this build
-        # A fork has no copy of it. Setup leaves the one from an official install in place.
-        shell: pwsh
-        run: |
-          $lines = Get-Content packaging/Atelier.iss -Encoding utf8
-          $kept = $lines | Where-Object { $_ -notmatch '^Source: "dist\\Atelier\\Tools\\Galacta\\' }
-          if ($lines.Count - $kept.Count -ne 2) { throw 'The template entries in Atelier.iss have changed.' }
-          Set-Content packaging/Atelier.iss -Value $kept -Encoding utf8BOM
-      - name: Build the installer
-        run: python scripts/build.py --platform windows
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: AtelierSetup-installed-mods
-          path: dist/AtelierSetup.exe
-          compression-level: 0
-      - name: Check that the packaged app starts
-        run: python tests/frozen_smoke.py --exe dist/Atelier/Atelier.exe --report-dir reports/frozen
+        with: {dotnet-version: '10.0.402'}
+      - run: |
+          python scripts/toolchain.py build --platform linux --only AtelierNative UAssetTool libooz --dest out || python scripts/toolchain.py build --platform linux --only AtelierNative UAssetTool --dest out
+          find out -type f | head -50
+          git checkout --orphan tmp-linux-binaries && git rm -rfq --cached . 
+          tar czf - out | split -b 45M - tools.tgz.
+          git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -f tools.tgz.* && git commit -qm "Linux test tools" && git push -qf origin tmp-linux-binaries
