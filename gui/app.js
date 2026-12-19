@@ -498,6 +498,25 @@ async function openInstalledMod(request) {
 }
 window.openInstalledMod = openInstalledMod;
 
+// A costume an opened mod changes. A recolour has no model of its own, so this finds the one it wears,
+// and prefers the mod's detailed Lobby version of it.
+async function openModCostume(item) {
+  const project = _activeProjectName, from = nav.path;
+  try {
+    const meshes = await api('/api/skin_meshes?skin_id=' + item.mod_costume, {project});
+    if (project !== _activeProjectName || nav.path !== from) return;
+    if (!Array.isArray(meshes)) throw Error(meshes?.error || 'The costume models could not be read.');
+    const body = meshes.find(mesh => mesh.kind === 'body');
+    if (!body) {
+      void pushNav({path: item.rel_path});
+      toast('No model was found for this costume. Its folder is open.', 'info');
+      return;
+    }
+    const lobby = allItems.find(row => row.file_type === 'mesh' && row.game_rel.toLowerCase() === body.game_rel.toLowerCase() + '_lobby');
+    await window.AtelierViewport?.open(item.mod_costume, item.skin_name || item.display_name || item.label, lobby?.game_rel || null);
+  } catch (error) { if (project === _activeProjectName) toast(error.message, 'warning'); }
+}
+
 function _takeModReturn() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(_MOD_RETURN));
@@ -524,7 +543,8 @@ function _makeCard(item) {
       thumbnail: item.thumbnail,
       fullskin: item.fullskin,
       heroFallback: item.hero_fallback,
-      onClick: () => item.mod_id ? openInstalledMod({id: item.mod_id}) : pushNav({ path: item.rel_path }),
+      onClick: () => item.mod_id ? openInstalledMod({id: item.mod_id})
+        : item.mod_costume ? openModCostume(item) : pushNav({ path: item.rel_path }),
     };
   }
   const ft = item.file_type || "other";

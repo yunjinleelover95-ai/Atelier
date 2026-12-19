@@ -91,6 +91,16 @@
   background:var(--surface-workspace);border-color:var(--border2);box-shadow:0 4px 14px rgb(0 0 0 / 16%);border-radius:var(--studio-shape-full); }
 #viewport-box #viewport-peni-forms button { min-width:0;min-height:32px;padding:5px 12px; }
 #viewport-peni-forms button:focus-visible { outline-offset:-3px; }
+#viewport-mod-recolours { position:absolute;z-index:5;top:70px;left:22px;max-width:220px;padding:12px;
+  border:1px solid var(--border2);border-radius:var(--studio-shape-small);background:var(--surface-workspace);box-shadow:0 4px 14px rgb(0 0 0 / 16%); }
+#viewport-mod-recolours[hidden] { display:none; }
+#viewport-mod-recolours:has(~ #viewport-peni-forms:not([hidden])) { top:118px; }
+#viewport-mod-recolours-title { display:block;margin-bottom:8px;color:var(--muted);font-size:var(--studio-text-micro);font-weight:600; }
+#viewport-mod-recolours-list { display:grid;gap:4px;max-height:196px;overflow:auto; }
+#viewport-box #viewport-mod-recolours button { width:100%;min-height:32px;padding:5px 12px;border:0;border-radius:var(--studio-shape-small);background:transparent;
+  justify-content:flex-start;text-align:left;white-space:normal;font-size:var(--studio-text-detail); }
+#viewport-box #viewport-mod-recolours button[aria-pressed=true] { background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary); }
+#viewport-mod-recolours button:focus-visible { outline-offset:-3px; }
 .vp-segment { display:flex; border:1px solid var(--border2); border-radius:var(--studio-shape-full); background:var(--bg2); overflow:hidden; }
 #viewport-box .vp-segment button { border:0; border-radius:0; min-width:78px; background:transparent; }
 #viewport-box .vp-segment button[aria-pressed=true] { background:var(--md-sys-color-primary); color:var(--md-sys-color-on-primary); }
@@ -539,6 +549,7 @@
 #viewport-loading > :is(.viewport-loader-slot,#viewport-loading-msg) { position:relative; z-index:1; }
 #viewport-loading:has(> .vp-poster) #viewport-loading-msg { text-shadow:0 1px 4px #0d151f; }
 #viewport-stage:has(#viewport-loading[style*="display: flex"]) > #viewport-inspect-tools,
+#viewport-stage:has(#viewport-loading[style*="display: flex"]) > #viewport-mod-recolours,
 #viewport-stage:has(#viewport-loading[style*="display: flex"]) > #viewport-tools { visibility:hidden; }
 #viewport-hidden { position:absolute; inset:70px 0 0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; color:var(--text); pointer-events:none; }
 #viewport-show-hidden { pointer-events:auto; }

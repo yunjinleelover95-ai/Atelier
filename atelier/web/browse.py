@@ -419,7 +419,11 @@ def _browse_mods(subpath, labels=None):
                          **({"mod_note": "Read from " + winner.id} if winner and winner.id != source.id else {}),
                          **({"swatches": _edited_swatches(gr)} if ft == "material" and imported else {})})
         rows += _mod_preview_models(rows)
-        return sorted(rows, key=lambda r: (_MOD_ASSET_ORDER.index(r["file_type"]), r["game_rel"].casefold()))
+        rows.sort(key=lambda r: (_MOD_ASSET_ORDER.index(r["file_type"]), r["game_rel"].casefold()))
+        # Recolours have no model file to list, so each changed costume gets a card that opens it.
+        return [{"type": "folder", "name": skin, "label": _label_folder("Characters/" + skin[:4], skin),
+                 "rel_path": f"Characters/{skin[:4]}/{skin}", "mod_costume": skin}
+                for skin in mod_sources.costumes(source)] + rows
     folder = config.get_mods_folder()
     prefix = subpath.casefold() + "/" if subpath else ""
     rows = []

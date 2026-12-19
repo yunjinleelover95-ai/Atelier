@@ -119,6 +119,11 @@ and edit its assets like the game's:
 2. Atelier opens the mod's model. Close it to see the mod's models, materials and textures.
 3. Choose **Mods → Use game files** to go back to the original game assets.
 
+Recolours share one model, so a mod holds only their materials and textures. Each costume
+the mod changes has a card at the top of its folder. Click one to see that recolour on the
+mod's model, or switch under **Recolours in this mod** in Model Studio. Materials and
+textures you then edit belong to the recolour on screen.
+
 A mod without a model of its own opens on the game's model for that costume. To see two
 mods together, such as a hairstyle and its recolour, open one and choose **Add** beside
 the other in **Mods**. A matching ModFixer package opens with its mod.

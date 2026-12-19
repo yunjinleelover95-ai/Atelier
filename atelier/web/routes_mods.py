@@ -56,6 +56,17 @@ def register(app, get_mods_folder, *, game_running_fn=None, state_path=None, ope
             response.status = 400
             return json.dumps({'ok': False, 'error': str(exc)})
 
+    @app.get('/api/mods/recolours', skip=['project_scope'])
+    def api_mods_recolours():
+        """The costumes an opened mod changes that wear one model, for Model Studio's switcher."""
+        from atelier.catalogue import catalogue
+        response.content_type = 'application/json'
+        rows = []
+        for skin in mod_sources.recolours(request.query.get('game_rel', '')):
+            item = catalogue.decorate({'type': 'folder', 'name': skin, 'rel_path': f'Characters/{skin[:4]}/{skin}'})
+            rows.append({'skin_id': skin, 'label': item.get('display_name') or skin})
+        return json.dumps({'ok': True, 'recolours': rows})
+
     @app.post('/api/mods/toggle', skip=['project_scope'])
     def api_mods_toggle():
         response.content_type = 'application/json'

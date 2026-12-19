@@ -68,6 +68,8 @@
 }
 #viewport-box.compact-studio #viewport-axes { bottom:6px; right:6px; }
 #viewport-box.compact-studio #viewport-peni-forms { top:4px; left:6px; }
+#viewport-box.compact-studio #viewport-mod-recolours { top:4px; left:6px; }
+#viewport-box.compact-studio #viewport-mod-recolours:has(~ #viewport-peni-forms:not([hidden])) { top:48px; }
 #viewport-box.compact-studio.assembly-panels-hidden :is(#viewport-compact-context,#viewport-materials),
 #viewport-box.compact-studio.is-guided #viewport-compact-context { display:none; }
 #viewport-box.compact-studio:not(.assembly-panels-hidden) #viewport-stage { visibility:hidden; }

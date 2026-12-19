@@ -271,6 +271,40 @@ def companions(folder, mod_id, installed):
     return found
 
 
+_COSTUME = re.compile(r'characters/(\d{4})/(\1\d{3})/', re.I)
+
+
+def costumes(source):
+    """The costumes this mod changes, recolours included. A recolour has materials and textures but
+    no model of its own: it wears the main costume's. Only files that replace the game's count,
+    because authors also park their own additions in unrelated costume folders."""
+    from atelier.index import game_lookup
+    game = game_lookup()
+    return sorted({m[2] for path in assets(source)
+                   if (m := _COSTUME.match(path)) and path.lower() + '.uasset' in game})
+
+
+def recolours(game_rel):
+    """The costumes wearing this model that the opened mods change, the model's own costume first.
+    Empty when there is nothing to switch between."""
+    from atelier.handlers.meshstudio import skin_meshes
+    model = _COSTUME.match(game_rel.replace('\\', '/'))
+    if not model:
+        return []
+    owner, found = model[2], set()
+    for skin in {skin for source in _sources for skin in costumes(source)} - {owner}:
+        if skin[:4] != owner[:4]:
+            continue
+        try:
+            bodies = [row['game_rel'] for row in skin_meshes(skin) if row.get('kind') == 'body']
+        except (OSError, ValueError, RuntimeError) as error:
+            print(f'[recolours] Could not read the model of costume {skin}: {error}', file=sys.stderr)
+            continue
+        if any((m := _COSTUME.match(body)) and m[2] == owner for body in bodies):
+            found.add(skin)
+    return [owner, *sorted(found)] if found else []
+
+
 def _kinds_path():
     from atelier import config
     return os.path.join(config.DATA_ROOT, '_state', 'mod-asset-kinds.json')

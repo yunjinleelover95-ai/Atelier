@@ -6,6 +6,7 @@ The app, installers and update checker identify each release by its full number,
 ## Unreleased
 
 - **Open the mods you have installed.** Library has a new **1MOD** folder. Click a mod and its model opens in Model Studio with its own materials and textures, ready to edit. No restart needed. Your mod files aren't changed. Choose **Mods → Use game files** to go back.
+- **See every recolour in a mod.** The mod's folder has a card for each costume it changes, recolours included. With a model open, switch between them under **Recolours in this mod**.
 - Mod files with unusual names now show up as the texture, material or model they really are.
 
 ## 1.2.25 — 2026-12-17

@@ -249,6 +249,59 @@ class LibraryFolderTests(ModFixture, unittest.TestCase):
         self.assertNotIn('mod_note', self.browse('1MOD/B_P')[0])
 
 
+class RecolourTests(ModFixture, unittest.TestCase):
+    """A recolour wears another costume's model, so only its textures and materials are in a mod."""
+    GAME = ('1033001/Meshes/SK_1033_1033001', '1033001/Texture/T_1033001_Body_D',
+            '1033006/Textures/T_1033006_Body_D', '1033100/Texture/T_1033100_Body_D',
+            '1033504/Meshes/SK_1033_1033504', '1033504/Texture/T_1033504_Body_D')
+    BODIES = {'1033001': '1033001', '1033006': '1033001', '1033100': '1033001', '1033504': '1033504'}
+
+    def open(self, *changed):
+        self.start()
+        source = SimpleNamespace(id='Skin_P')
+        game = {f'characters/1033/{p.lower()}.uasset': (f'Characters/1033/{p}.uasset', 'game.utoc', 'Marvel/Content/Marvel/')
+                for p in self.GAME}
+        self.enterContext(patch.object(index, 'game_lookup', return_value=game))
+        self.enterContext(patch.object(mod_sources, 'assets', return_value=['Characters/1033/' + p for p in changed]))
+        self.enterContext(patch.object(mod_sources, '_sources', (source,)))
+        from atelier.handlers import meshstudio
+        self.enterContext(patch.object(meshstudio, 'skin_meshes', side_effect=lambda skin: [
+            {'kind': 'body', 'game_rel': 'Characters/1033/{0}/Meshes/SK_1033_{0}'.format(self.BODIES[skin])}]))
+        return source
+
+    def test_costumes_are_those_whose_game_files_the_mod_replaces(self):
+        source = self.open(*self.GAME[:4], '1033504/Materials/AuthorsOwn')
+        self.assertEqual(mod_sources.costumes(source), ['1033001', '1033006', '1033100'])
+
+    def test_recolours_share_the_model_and_list_its_own_costume_first(self):
+        self.open(*self.GAME)
+        self.assertEqual(mod_sources.recolours('Characters/1033/1033001/Meshes/SK_1033_1033001_Lobby'),
+                         ['1033001', '1033006', '1033100'])
+        self.assertEqual(mod_sources.recolours('Characters/1033/1033504/Meshes/SK_1033_1033504'), [])
+        self.assertEqual(mod_sources.recolours('Environment/SM_Crate'), [])
+
+    def test_an_unreadable_costume_does_not_hide_the_others(self):
+        self.open(*self.GAME[:4])
+        from atelier.handlers import meshstudio
+        read = meshstudio.skin_meshes.side_effect
+        def unreadable(skin):
+            if skin == '1033006':
+                raise RuntimeError('unreadable')
+            return read(skin)
+        with patch.object(meshstudio, 'skin_meshes', side_effect=unreadable):
+            self.assertEqual(mod_sources.recolours(self.GAME[0].join(('Characters/1033/', ''))), ['1033001', '1033100'])
+
+    def test_route_names_each_recolour(self):
+        self.open(*self.GAME[:4])
+        app = Bottle()
+        routes_mods.register(app, lambda: str(self.mods))
+        route = next(r for r in app.routes if r.rule == '/api/mods/recolours')
+        with patch.object(routes_mods, 'request', SimpleNamespace(query={'game_rel': 'Characters/1033/' + self.GAME[0]})):
+            result = json.loads(route.callback())
+        self.assertEqual([r['skin_id'] for r in result['recolours']], ['1033001', '1033006', '1033100'])
+        self.assertTrue(all(r['label'] for r in result['recolours']))
+
+
 class SwitchTests(ModFixture, unittest.TestCase):
     """Opening a mod while Atelier runs."""
     def setUp(self):

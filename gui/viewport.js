@@ -881,6 +881,7 @@ function clearModel() {
   $('viewport-mat-count').textContent = '';
   $('viewport-model-choice').replaceChildren(); $('viewport-model-label').textContent = 'Model';
   $('viewport-peni-forms').hidden = true;
+  modRecolours = []; syncModRecolours();
   for (const menu of document.querySelectorAll('#viewport-box details:not(#viewport-guided-advanced)')) menu.open = false;
   soloSnapshot = soloTarget = null;
   const list = $('viewport-mat-list'); if (list) list.innerHTML = '';
@@ -1882,6 +1883,7 @@ async function buildChromaPicker(skinId, meshGameRel) {
   if (!row || !sel) return;
   // Walk up from the LOADED MESH's real path to the folder holding the skin folders, rather than
   // deriving it from the id — the folder schema isn't reliably a skin id (e.g. 1060CommonMaterial).
+  void findModRecolours(meshGameRel);
   const parts = String(meshGameRel || '').split('/');    // Characters/<char>/<skin>/.../SK_x
   if (parts.length < 3) { row.style.display = 'none'; return; }
   const parent = parts.slice(0, 2).join('/');            // Characters/<char>
@@ -1901,16 +1903,56 @@ async function buildChromaPicker(skinId, meshGameRel) {
       + `${s.meshes ? `, ${s.meshes} mesh` : ', no mesh'}`;
     return option;
   }));
-  sel.onchange = async () => {
-    if (!(await canLeave())) { sel.value = chromaSkin || skinId; return; }
-    chromaSkin = sel.value;
-    showStudioIdentity(chromaSkin, sel.selectedOptions[0]?.textContent);
-    $('viewport-status').textContent = `Materials: ${sel.selectedOptions[0]?.textContent || chromaSkin}`;
-    loadMaterials(chromaSkin);
-    rememberWorkspace();
-  };
+  sel.onchange = () => chooseMaterialSet(sel.value, sel.selectedOptions[0]?.textContent);
   row.style.display = '';
 }
+
+async function chooseMaterialSet(skin, label) {
+  const sel = $('viewport-chroma'), gen = generation;
+  const allowed = await canLeave();
+  if (gen !== generation) return;
+  if (allowed) {
+    chromaSkin = skin;
+    showStudioIdentity(chromaSkin, label);
+    $('viewport-status').textContent = `Materials: ${label || chromaSkin}`;
+    loadMaterials(chromaSkin);
+    rememberWorkspace();
+  }
+  sel.value = chromaSkin || meshSkin;
+  syncModRecolours();
+}
+
+// ── recolours in an opened mod ────────────────────────────────────────────────
+// A recolour wears the main costume's model, so its files alone give no sign that it is there.
+let modRecolours = [];
+
+function syncModRecolours() {
+  $('viewport-mod-recolours').hidden = modRecolours.length < 2;
+  $('viewport-mod-recolours-list').replaceChildren(...modRecolours.map(({skin_id:skin, label}) => {
+    const button = document.createElement('button');
+    button.type = 'button'; button.textContent = label; button.dataset.skin = skin;
+    button.setAttribute('aria-pressed', String(skin === (chromaSkin || meshSkin)));
+    return button;
+  }));
+}
+
+async function findModRecolours(meshGameRel) {
+  const gen = generation;
+  try {
+    const found = await projectFetch(`/api/mods/recolours?game_rel=${encodeURIComponent(meshGameRel)}`).then(r => r.json());
+    if (gen !== generation) return;
+    modRecolours = found?.recolours || [];
+    syncModRecolours();
+  } catch (_) { /* The material set picker still lists every costume. */ }
+}
+
+$('viewport-mod-recolours-list').addEventListener('click', async event => {
+  const button = event.target.closest('button');
+  if (!button || modelLoading || button.getAttribute('aria-pressed') === 'true') return;
+  const {skin} = button.dataset;
+  await chooseMaterialSet(skin, button.textContent);
+  $('viewport-mod-recolours-list').querySelector(`[data-skin="${skin}"]`)?.focus();
+});
 
 // Chroma MI names carry their OWN skin id: the base mesh's slot is MI_10600_1060300_Equip_01 but
 // the chroma ships MI_10600_1060301_Equip_01 — same material, different digits. So slot matching
